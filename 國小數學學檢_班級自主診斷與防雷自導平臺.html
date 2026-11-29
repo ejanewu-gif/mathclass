@@ -29614,9 +29614,9 @@ function loadDemoClass50A() {
     .q-title-text { font-size: 11.5pt; font-weight: 900; color: #0f172a; }
     .q-year-tag { font-size: 9.5pt; color: #475569; font-weight: 600; }
     .q-ans-box { border: 1.5px solid #475569; border-radius: 5px; padding: 2px 12px; font-size: 10.5pt; font-weight: 900; color: #0f172a; background: #fef2f2; letter-spacing: 1px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-    .q-img-wrap { height: 125px; max-height: 125px; display: flex; align-items: center; justify-content: center; padding: 2px 0; flex-shrink: 0; overflow: hidden; }
-    .q-img { max-height: 120px; max-width: 96%; width: auto; height: auto; object-fit: contain; }
-    .scratch-area { flex: 1; border-top: 1.5px dashed #dc2626; margin-top: 4px; padding-top: 5px; font-size: 9.5pt; color: #991b1b; font-weight: bold; min-height: 100px; display: flex; flex-direction: column; justify-content: flex-start; background: #fffaf0; border-radius: 0 0 6px 6px; padding-left: 6px; }
+    .q-img-wrap { flex: 2; min-height: 0; width: 100%; display: flex; align-items: center; justify-content: center; padding: 4px 0; overflow: hidden; }
+    .q-img { max-height: 100%; max-width: 98%; width: auto; height: auto; object-fit: contain; }
+    .scratch-area { flex: 1; border-top: 1.5px dashed #dc2626; margin-top: 4px; padding-top: 5px; font-size: 9.5pt; color: #991b1b; font-weight: bold; min-height: 60px; display: flex; flex-direction: column; justify-content: flex-start; background: #fffaf0; border-radius: 0 0 6px 6px; padding-left: 6px; }
     .print-btn-bar { text-align: center; padding: 10px; background: #fef2f2; border: 1.5px solid #ef4444; margin-bottom: 12px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
     @media print { .no-print { display: none !important; } }
   </style>
@@ -29894,9 +29894,9 @@ function loadDemoClass50A() {
     .q-title-text { font-size: 11.5pt; font-weight: 900; color: #0f172a; }
     .q-year-tag { font-size: 9.5pt; color: #475569; font-weight: 600; }
     .q-ans-box { border: 1.5px solid #475569; border-radius: 5px; padding: 2px 12px; font-size: 10.5pt; font-weight: 900; color: #0f172a; background: #f1f5f9; letter-spacing: 1px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-    .q-img-wrap { height: 125px; max-height: 125px; display: flex; align-items: center; justify-content: center; padding: 2px 0; flex-shrink: 0; overflow: hidden; }
-    .q-img { max-height: 120px; max-width: 96%; width: auto; height: auto; object-fit: contain; }
-    .scratch-area { flex: 1; border-top: 1.5px dashed #94a3b8; margin-top: 4px; padding-top: 5px; font-size: 9.5pt; color: #475569; font-weight: bold; min-height: 100px; display: flex; flex-direction: column; justify-content: flex-start; background: #fafafa; border-radius: 0 0 6px 6px; padding-left: 6px; }
+    .q-img-wrap { flex: 2; min-height: 0; width: 100%; display: flex; align-items: center; justify-content: center; padding: 4px 0; overflow: hidden; }
+    .q-img { max-height: 100%; max-width: 98%; width: auto; height: auto; object-fit: contain; }
+    .scratch-area { flex: 1; border-top: 1.5px dashed #94a3b8; margin-top: 4px; padding-top: 5px; font-size: 9.5pt; color: #475569; font-weight: bold; min-height: 60px; display: flex; flex-direction: column; justify-content: flex-start; background: #fafafa; border-radius: 0 0 6px 6px; padding-left: 6px; }
     .print-btn-bar { text-align: center; padding: 10px; background: #ecfdf5; border: 1.5px solid #10b981; margin-bottom: 12px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
     @media print { .no-print { display: none !important; } }
   </style>
@@ -29933,7 +29933,7 @@ function loadDemoClass50A() {
           ${pageQuestions.map((q, qSubIdx) => {
             const globalIdx = pageIdx * pageSize + qSubIdx + 1;
             const qPad = String(q.q).padStart(2, '0');
-            const imgPath = `question_images/${q.year}/${gradeStr}/q${qPad}.png`;
+            const imgPath = getBakedOrRemoteImgSrc(gradeStr, q.q, q.year);
             return `
               <div class="q-card">
                 <div class="q-card-header">
@@ -30032,7 +30032,7 @@ function loadDemoClass50A() {
   <div class="questions-container">
     ${questions.map((q, idx) => {
       const qPad = String(q.q).padStart(2, '0');
-      const imgPath = `question_images/${q.year}/${gradeStr}/q${qPad}.png`;
+      const imgPath = getBakedOrRemoteImgSrc(gradeStr, q.q, q.year);
       
       // 從官方資料庫提取真實題目分析
       const detail = (PAST_EXAM_ANALYSIS_DB[gradeStr] && PAST_EXAM_ANALYSIS_DB[gradeStr][q.year]) ? PAST_EXAM_ANALYSIS_DB[gradeStr][q.year][String(q.q)] : null;
