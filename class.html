@@ -29937,7 +29937,7 @@ function loadDemoClass50A() {
       };
     }
 
-    // Step 3 下載可編輯 Word 學生練習卷 (.doc MHTML 內嵌高清圖片標準格式)
+    // Step 3 下載可編輯 Word 學生練習卷 (.doc MHTML 橫向 A4 · 每頁 4 題四宮格)
     async function downloadStudentPaperWord() {
       const schoolName = (currentClassData && currentClassData.schoolName) ? currentClassData.schoolName : (currentSchool || '國小');
       const gradeStr = currentGrade || '6';
@@ -29959,21 +29959,21 @@ function loadDemoClass50A() {
       const origBtnHtml = btn ? btn.innerHTML : '';
       if (btn) {
         btn.disabled = true;
-        btn.innerHTML = '<span>⏳ 正在產生 Word 檔...</span>';
+        btn.innerHTML = '<span>⏳ 正在產生橫式 4 題/頁 Word 檔...</span>';
       }
 
       try {
         const allQuestions = Array.from(SELECTED_EXAM_QUESTIONS.values());
         const mhtmlParts = [];
-        let questionTablesHtml = '';
+        const loadedQuestions = [];
 
+        // 預先抓取並等比例縮放所有題目圖片（配合橫向 A4 四宮格：每題最大寬 445px、高 165px，嚴守 2:1 比例不溢出）
         for (let idx = 0; idx < allQuestions.length; idx++) {
           const q = allQuestions[idx];
           const globalIdx = idx + 1;
           if (btn) btn.innerHTML = `<span>⏳ 封裝試題 (${globalIdx}/${allQuestions.length})...</span>`;
 
-          // A4 直向單欄最大圖片寬約 560px，最大高約 260px，讓題目寬敞清晰且不撐爆表格
-          const imgData = await loadQuestionImageForWord(gradeStr, q.q, q.year, 560, 260);
+          const imgData = await loadQuestionImageForWord(gradeStr, q.q, q.year, 445, 165);
           let imgHtml = '';
           if (imgData) {
             const loc = `http://mathclass.local/q_${globalIdx}.png`;
@@ -29984,32 +29984,115 @@ function loadDemoClass50A() {
             });
             imgHtml = `<img src="${loc}" width="${imgData.width}" height="${imgData.height}" style="width:${imgData.width}px; height:${imgData.height}px;" alt="第 ${globalIdx} 題" />`;
           } else {
-            imgHtml = `<p style="color:#b45309; font-size:10pt;">（無法取得 ${q.year} 年第 ${q.q} 題圖片，請確認網路連線或使用離線完整版）</p>`;
+            imgHtml = `<p style="color:#b45309; font-size:9pt;">（無法取得 ${q.year} 年第 ${q.q} 題圖片）</p>`;
           }
 
-          questionTablesHtml += `
-            <table style="width:100%; border-collapse:collapse; border:1.5pt solid #475569; margin-bottom:14pt; page-break-inside:avoid;" cellpadding="6" cellspacing="0">
-              <tr>
-                <td style="background-color:#f1f5f9; border-bottom:1pt solid #94a3b8; font-size:11pt; font-weight:bold; color:#0f172a; padding:6pt 10pt;">
-                  第 ${globalIdx} 題 <span style="font-size:9.5pt; color:#475569; font-weight:normal;">（${q.year}年學檢 · 第 ${q.q} 題）</span>
+          loadedQuestions.push({
+            q: q,
+            globalIdx: globalIdx,
+            imgHtml: imgHtml
+          });
+        }
+
+        // 每 4 題分為一頁
+        const pageSize = 4;
+        const pages = [];
+        for (let i = 0; i < loadedQuestions.length; i += pageSize) {
+          pages.push(loadedQuestions.slice(i, i + pageSize));
+        }
+        const totalPages = pages.length;
+
+        // 輔助產生單張題卡 HTML (嚴守 2:1 比例：圖片區 4.8cm vs 訂正思考區 1.9cm)
+        const buildCardHtml = (item) => {
+          if (!item) return '&nbsp;';
+          return `
+            <table style="width:100%; border-collapse:collapse; border:1.2pt solid #475569; table-layout:fixed;" cellpadding="0" cellspacing="0">
+              <tr style="height:24pt;">
+                <td style="background-color:#f1f5f9; border-bottom:0.8pt solid #94a3b8; font-size:10pt; font-weight:bold; color:#0f172a; padding:3pt 6pt; text-align:left;">
+                  第 ${item.globalIdx} 題 <span style="font-size:8.5pt; color:#475569; font-weight:normal;">（${item.q.year}年 · 第${item.q.q}題）</span>
                 </td>
-                <td style="background-color:#f8fafc; border-bottom:1pt solid #94a3b8; width:130pt; text-align:center; font-size:10.5pt; font-weight:bold; color:#0f172a; padding:6pt 8pt;">
-                  【作答】：( &nbsp;&nbsp;&nbsp;&nbsp;&nbsp; )
+                <td style="background-color:#f8fafc; border-bottom:0.8pt solid #94a3b8; width:95pt; text-align:center; font-size:9.5pt; font-weight:bold; color:#0f172a; padding:3pt 4pt;">
+                  【作答】：( &nbsp;&nbsp;&nbsp; )
                 </td>
               </tr>
-              <tr>
-                <td colspan="2" style="padding:10pt 10pt 8pt 10pt; text-align:center; background-color:#ffffff;">
-                  ${imgHtml}
+              <tr style="height:132pt;">
+                <td colspan="2" style="padding:4pt 6pt; text-align:center; vertical-align:middle; background-color:#ffffff; height:132pt;">
+                  ${item.imgHtml}
                 </td>
               </tr>
-              <tr>
-                <td colspan="2" style="border-top:1pt dashed #94a3b8; background-color:#fafafa; padding:6pt 10pt; font-size:9.5pt; color:#475569; font-weight:bold; height:65pt; vertical-align:top;">
-                  ✏️ 算式與思考空間：<br/><br/><br/>
+              <tr style="height:50pt;">
+                <td colspan="2" style="border-top:0.8pt dashed #94a3b8; background-color:#fafafa; padding:3pt 6pt; font-size:8.5pt; color:#475569; font-weight:bold; height:50pt; vertical-align:top; text-align:left;">
+                  ✏️ 算式與思考空間：
                 </td>
               </tr>
             </table>
           `;
-        }
+        };
+
+        let pagesHtml = '';
+        pages.forEach((pageItems, pageIdx) => {
+          const pageNum = pageIdx + 1;
+          const q1 = pageItems[0] || null;
+          const q2 = pageItems[1] || null;
+          const q3 = pageItems[2] || null;
+          const q4 = pageItems[3] || null;
+
+          const pageBreakHtml = (pageIdx > 0)
+            ? '<br clear="all" style="mso-special-character:line-break; page-break-before:always;" />'
+            : '';
+
+          pagesHtml += `
+            ${pageBreakHtml}
+            <table style="width:100%; border-collapse:collapse; border-bottom:1.8pt solid #0f172a; margin-bottom:6pt;" cellpadding="2" cellspacing="0">
+              <tr>
+                <td style="vertical-align:top;">
+                  <div style="font-size:15pt; font-weight:bold; color:#0f172a; margin-bottom:2pt;">
+                    ${schoolName} · ${gradeStr}年級數學（${publisher}版）單元 ${unitNum}：${unitName}
+                  </div>
+                  <div style="font-size:8.5pt; color:#1d4ed8; font-weight:bold;">
+                    【課前先備與單元練習卷（精選 ${allQuestions.length} 題）】核心概念：${unitConcept}
+                  </div>
+                </td>
+                <td style="width:85pt; border:1pt solid #64748b; text-align:center; vertical-align:top; padding:3pt; background-color:#f8fafc;">
+                  <div style="font-size:8.5pt; font-weight:bold; color:#475569;">得分 / 評語</div>
+                </td>
+              </tr>
+              <tr>
+                <td style="padding-top:3pt; font-size:9.5pt; font-weight:bold; color:#1e293b;">
+                  班級：_____ 年 _____ 班　　座號：_____ 號　　姓名：_______________
+                </td>
+                <td style="padding-top:3pt; font-size:9.5pt; font-weight:bold; color:#1e293b; text-align:right;">
+                  第 ${pageNum} 頁 / 共 ${totalPages} 頁
+                </td>
+              </tr>
+            </table>
+
+            <!-- 橫向 A4 四宮格 2x2 佈局表格 -->
+            <table style="width:100%; border-collapse:collapse; table-layout:fixed;" cellpadding="0" cellspacing="0">
+              <tr>
+                <td style="width:49%; vertical-align:top;">
+                  ${buildCardHtml(q1)}
+                </td>
+                <td style="width:2%;"></td>
+                <td style="width:49%; vertical-align:top;">
+                  ${buildCardHtml(q2)}
+                </td>
+              </tr>
+              <tr style="height:7pt;">
+                <td colspan="3" style="height:7pt; font-size:1pt;">&nbsp;</td>
+              </tr>
+              <tr>
+                <td style="width:49%; vertical-align:top;">
+                  ${buildCardHtml(q3)}
+                </td>
+                <td style="width:2%;"></td>
+                <td style="width:49%; vertical-align:top;">
+                  ${buildCardHtml(q4)}
+                </td>
+              </tr>
+            </table>
+          `;
+        });
 
         const docHtml = `<!DOCTYPE html>
 <html xmlns:o="urn:schemas-microsoft-com:office:office"
@@ -30029,43 +30112,25 @@ function loadDemoClass50A() {
   <![endif]-->
   <style>
     @page WordSection1 {
-      size: 21.0cm 29.7cm;
-      margin: 1.5cm 1.5cm 1.5cm 1.5cm;
-      mso-header-margin: 0.8cm;
-      mso-footer-margin: 0.8cm;
+      size: 29.7cm 21.0cm;
+      mso-page-orientation: landscape;
+      margin: 0.8cm 1.0cm 0.8cm 1.0cm;
+      mso-header-margin: 0.4cm;
+      mso-footer-margin: 0.4cm;
+      mso-paper-source: 0;
     }
     div.WordSection1 { page: WordSection1; }
     body {
       font-family: "微軟正黑體", "Microsoft JhengHei", "標楷體", sans-serif;
       color: #111827;
-      line-height: 1.4;
+      margin: 0;
+      padding: 0;
     }
   </style>
 </head>
 <body>
   <div class="WordSection1">
-    <table style="width:100%; border-collapse:collapse; border-bottom:2pt solid #0f172a; margin-bottom:10pt;" cellpadding="4" cellspacing="0">
-      <tr>
-        <td style="vertical-align:top;">
-          <div style="font-size:17pt; font-weight:bold; color:#0f172a; margin-bottom:3pt;">
-            ${schoolName} · ${gradeStr}年級數學（${publisher}版）單元 ${unitNum}：${unitName}
-          </div>
-          <div style="font-size:9.5pt; color:#1d4ed8; font-weight:bold;">
-            【課前先備與單元練習卷（精選 ${allQuestions.length} 題）】核心概念：${unitConcept}
-          </div>
-        </td>
-        <td style="width:95pt; border:1pt solid #64748b; text-align:center; vertical-align:top; padding:4pt; background-color:#f8fafc;">
-          <div style="font-size:9pt; font-weight:bold; color:#475569;">得分 / 評語</div>
-        </td>
-      </tr>
-      <tr>
-        <td colspan="2" style="padding-top:6pt; font-size:10.5pt; font-weight:bold; color:#1e293b;">
-          班級：_____ 年 _____ 班　　座號：_______ 號　　姓名：_________________
-        </td>
-      </tr>
-    </table>
-
-    ${questionTablesHtml}
+    ${pagesHtml}
   </div>
 </body>
 </html>`;
@@ -30098,7 +30163,7 @@ function loadDemoClass50A() {
 
         mhtml += `--${boundary}--\r\n`;
 
-        const fileName = `${schoolName}_${gradeStr}年級數學(${publisher}版)_單元${unitNum}_${unitName}_練習卷.doc`;
+        const fileName = `${schoolName}_${gradeStr}年級數學(${publisher}版)_單元${unitNum}_${unitName}_橫式4題練習卷.doc`;
         const blob = new Blob([mhtml], { type: 'application/msword;charset=utf-8' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
