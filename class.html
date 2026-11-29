@@ -546,8 +546,11 @@
           </div>
 
           <div class="flex flex-wrap items-center gap-2.5 shrink-0">
-            <button onclick="printStudentPaper()" class="px-4 py-2.5 rounded-xl bg-emerald-800 hover:bg-emerald-700 text-xs font-black text-amber-200 flex items-center gap-1.5 shadow-lg border border-amber-400/40">
+            <button onclick="printStudentPaper()" class="px-4 py-2.5 rounded-xl bg-emerald-800 hover:bg-emerald-700 text-xs font-black text-amber-200 flex items-center gap-1.5 shadow-lg border border-amber-400/40 transition">
               <span>🖨️ 產生學生 A4 練習卷</span>
+            </button>
+            <button onclick="downloadStudentPaperWord()" id="btnDownloadWordPaper" class="px-4 py-2.5 rounded-xl bg-sky-800 hover:bg-sky-700 text-xs font-black text-sky-100 flex items-center gap-1.5 shadow-lg border border-sky-400/40 transition">
+              <span>📝 下載 Word 練習卷 (.doc)</span>
             </button>
             <button onclick="printTeacherPaper()" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 flex items-center gap-1.5 border border-white/20 transition">
               <span>📋 產生教師備課解析卷</span>
@@ -29862,6 +29865,260 @@ function loadDemoClass50A() {
     }
 
     // ================= 列印功能實作 (A4 學生練習卷 / 教師解析卷) =================
+    
+    // UTF-8 字串安全轉 Base64（支援全中文與 RFC 折行）
+    function utf8ToBase64Chunked(str) {
+      const bytes = new TextEncoder().encode(str);
+      let binary = '';
+      const chunkSize = 0x8000;
+      for (let i = 0; i < bytes.length; i += chunkSize) {
+        binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+      }
+      return btoa(binary).replace(/(.{76})/g, '$1\r\n');
+    }
+
+    // 載入圖片轉成 Base64 並讀取真實寬高（等比例縮放至 Word 頁寬不爆版）
+    async function loadQuestionImageForWord(gradeStr, qNum, yearStr, maxWidthPx, maxHeightPx) {
+      const qPad = String(qNum).padStart(2, '0');
+      const primarySrc = getBakedOrRemoteImgSrc(gradeStr, qNum, yearStr);
+      const fallbackSrc = `https://ejanewu-gif.github.io/mathclass/question_images/g${gradeStr}_q${qPad}.png`;
+
+      let dataUrl = null;
+      if (primarySrc.startsWith('data:')) {
+        dataUrl = primarySrc;
+      } else {
+        for (const tryUrl of [primarySrc, fallbackSrc]) {
+          try {
+            const resp = await fetch(tryUrl);
+            if (resp.ok) {
+              const blob = await resp.blob();
+              dataUrl = await new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onloadend = () => resolve(reader.result);
+                reader.onerror = reject;
+                reader.readAsDataURL(blob);
+              });
+              break;
+            }
+          } catch (e) {
+            // 嘗試下一個網址
+          }
+        }
+      }
+
+      if (!dataUrl) return null;
+
+      // 取得真實圖片尺寸並等比例縮放
+      const dims = await new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => {
+          let w = img.naturalWidth || maxWidthPx;
+          let h = img.naturalHeight || 160;
+          const ratio = Math.min(maxWidthPx / w, maxHeightPx / h, 1.5);
+          resolve({
+            width: Math.round(w * ratio),
+            height: Math.round(h * ratio)
+          });
+        };
+        img.onerror = () => resolve({ width: maxWidthPx, height: 180 });
+        img.src = dataUrl;
+      });
+
+      const parts = dataUrl.split(',');
+      const mimeMatch = parts[0].match(/data:([^;]+);base64/);
+      const mime = mimeMatch ? mimeMatch[1] : 'image/png';
+      const base64Body = (parts[1] || '').replace(/(.{76})/g, '$1\r\n');
+
+      return {
+        mime: mime,
+        base64: base64Body,
+        width: dims.width,
+        height: dims.height
+      };
+    }
+
+    // Step 3 下載可編輯 Word 學生練習卷 (.doc MHTML 內嵌高清圖片標準格式)
+    async function downloadStudentPaperWord() {
+      const schoolName = (currentClassData && currentClassData.schoolName) ? currentClassData.schoolName : (currentSchool || '國小');
+      const gradeStr = currentGrade || '6';
+      const publisher = currentPublisher || '康軒';
+      const unitNum = currentSelectedUnitObj ? currentSelectedUnitObj.num : '1';
+      const unitName = currentSelectedUnitObj ? currentSelectedUnitObj.name : '單元進度';
+      const unitConcept = currentSelectedUnitObj && currentSelectedUnitObj.concept ? currentSelectedUnitObj.concept : '核心概念診斷與素養評量';
+
+      if (SELECTED_EXAM_QUESTIONS.size === 0) {
+        if (currentSelectedUnitObj && currentSelectedUnitObj.past_q && currentSelectedUnitObj.past_q.length > 0) {
+          selectAllUnitQuestions(true);
+        } else {
+          alert('請先在下方單元試題清單中勾選欲匯出 Word 的試題！');
+          return;
+        }
+      }
+
+      const btn = document.getElementById('btnDownloadWordPaper');
+      const origBtnHtml = btn ? btn.innerHTML : '';
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<span>⏳ 正在產生 Word 檔...</span>';
+      }
+
+      try {
+        const allQuestions = Array.from(SELECTED_EXAM_QUESTIONS.values());
+        const mhtmlParts = [];
+        let questionTablesHtml = '';
+
+        for (let idx = 0; idx < allQuestions.length; idx++) {
+          const q = allQuestions[idx];
+          const globalIdx = idx + 1;
+          if (btn) btn.innerHTML = `<span>⏳ 封裝試題 (${globalIdx}/${allQuestions.length})...</span>`;
+
+          // A4 直向單欄最大圖片寬約 560px，最大高約 260px，讓題目寬敞清晰且不撐爆表格
+          const imgData = await loadQuestionImageForWord(gradeStr, q.q, q.year, 560, 260);
+          let imgHtml = '';
+          if (imgData) {
+            const loc = `http://mathclass.local/q_${globalIdx}.png`;
+            mhtmlParts.push({
+              location: loc,
+              mime: imgData.mime,
+              base64: imgData.base64
+            });
+            imgHtml = `<img src="${loc}" width="${imgData.width}" height="${imgData.height}" style="width:${imgData.width}px; height:${imgData.height}px;" alt="第 ${globalIdx} 題" />`;
+          } else {
+            imgHtml = `<p style="color:#b45309; font-size:10pt;">（無法取得 ${q.year} 年第 ${q.q} 題圖片，請確認網路連線或使用離線完整版）</p>`;
+          }
+
+          questionTablesHtml += `
+            <table style="width:100%; border-collapse:collapse; border:1.5pt solid #475569; margin-bottom:14pt; page-break-inside:avoid;" cellpadding="6" cellspacing="0">
+              <tr>
+                <td style="background-color:#f1f5f9; border-bottom:1pt solid #94a3b8; font-size:11pt; font-weight:bold; color:#0f172a; padding:6pt 10pt;">
+                  第 ${globalIdx} 題 <span style="font-size:9.5pt; color:#475569; font-weight:normal;">（${q.year}年學檢 · 第 ${q.q} 題）</span>
+                </td>
+                <td style="background-color:#f8fafc; border-bottom:1pt solid #94a3b8; width:130pt; text-align:center; font-size:10.5pt; font-weight:bold; color:#0f172a; padding:6pt 8pt;">
+                  【作答】：( &nbsp;&nbsp;&nbsp;&nbsp;&nbsp; )
+                </td>
+              </tr>
+              <tr>
+                <td colspan="2" style="padding:10pt 10pt 8pt 10pt; text-align:center; background-color:#ffffff;">
+                  ${imgHtml}
+                </td>
+              </tr>
+              <tr>
+                <td colspan="2" style="border-top:1pt dashed #94a3b8; background-color:#fafafa; padding:6pt 10pt; font-size:9.5pt; color:#475569; font-weight:bold; height:65pt; vertical-align:top;">
+                  ✏️ 算式與思考空間：<br/><br/><br/>
+                </td>
+              </tr>
+            </table>
+          `;
+        }
+
+        const docHtml = `<!DOCTYPE html>
+<html xmlns:o="urn:schemas-microsoft-com:office:office"
+      xmlns:w="urn:schemas-microsoft-com:office:word"
+      xmlns="http://www.w3.org/TR/REC-html40">
+<head>
+  <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+  <title>${schoolName} - ${gradeStr}年級數學（${publisher}版）單元${unitNum}練習卷</title>
+  <!--[if gte mso 9]>
+  <xml>
+    <w:WordDocument>
+      <w:View>Print</w:View>
+      <w:Zoom>100</w:Zoom>
+      <w:DoNotOptimizeForBrowser/>
+    </w:WordDocument>
+  </xml>
+  <![endif]-->
+  <style>
+    @page WordSection1 {
+      size: 21.0cm 29.7cm;
+      margin: 1.5cm 1.5cm 1.5cm 1.5cm;
+      mso-header-margin: 0.8cm;
+      mso-footer-margin: 0.8cm;
+    }
+    div.WordSection1 { page: WordSection1; }
+    body {
+      font-family: "微軟正黑體", "Microsoft JhengHei", "標楷體", sans-serif;
+      color: #111827;
+      line-height: 1.4;
+    }
+  </style>
+</head>
+<body>
+  <div class="WordSection1">
+    <table style="width:100%; border-collapse:collapse; border-bottom:2pt solid #0f172a; margin-bottom:10pt;" cellpadding="4" cellspacing="0">
+      <tr>
+        <td style="vertical-align:top;">
+          <div style="font-size:17pt; font-weight:bold; color:#0f172a; margin-bottom:3pt;">
+            ${schoolName} · ${gradeStr}年級數學（${publisher}版）單元 ${unitNum}：${unitName}
+          </div>
+          <div style="font-size:9.5pt; color:#1d4ed8; font-weight:bold;">
+            【課前先備與單元練習卷（精選 ${allQuestions.length} 題）】核心概念：${unitConcept}
+          </div>
+        </td>
+        <td style="width:95pt; border:1pt solid #64748b; text-align:center; vertical-align:top; padding:4pt; background-color:#f8fafc;">
+          <div style="font-size:9pt; font-weight:bold; color:#475569;">得分 / 評語</div>
+        </td>
+      </tr>
+      <tr>
+        <td colspan="2" style="padding-top:6pt; font-size:10.5pt; font-weight:bold; color:#1e293b;">
+          班級：_____ 年 _____ 班　　座號：_______ 號　　姓名：_________________
+        </td>
+      </tr>
+    </table>
+
+    ${questionTablesHtml}
+  </div>
+</body>
+</html>`;
+
+        const boundary = '----=_NextPart_MATH_EXAM_WORD_001';
+        const htmlBase64 = utf8ToBase64Chunked(docHtml);
+
+        let mhtml = [
+          'MIME-Version: 1.0',
+          `Content-Type: multipart/related; boundary="${boundary}"`,
+          '',
+          `--${boundary}`,
+          'Content-Location: file:///C:/math_exam.html',
+          'Content-Transfer-Encoding: base64',
+          'Content-Type: text/html; charset="utf-8"',
+          '',
+          htmlBase64
+        ].join('\r\n') + '\r\n';
+
+        mhtmlParts.forEach(part => {
+          mhtml += [
+            `--${boundary}`,
+            `Content-Location: ${part.location}`,
+            'Content-Transfer-Encoding: base64',
+            `Content-Type: ${part.mime}`,
+            '',
+            part.base64
+          ].join('\r\n') + '\r\n';
+        });
+
+        mhtml += `--${boundary}--\r\n`;
+
+        const fileName = `${schoolName}_${gradeStr}年級數學(${publisher}版)_單元${unitNum}_${unitName}_練習卷.doc`;
+        const blob = new Blob([mhtml], { type: 'application/msword;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = fileName;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      } catch (err) {
+        console.error(err);
+        alert('產生 Word 練習卷失敗：' + err.message);
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = origBtnHtml;
+        }
+      }
+    }
+
     function printStudentPaper() {
       const schoolName = (currentClassData && currentClassData.schoolName) ? currentClassData.schoolName : (currentSchool || '國小');
       const gradeStr = currentGrade || '6';
