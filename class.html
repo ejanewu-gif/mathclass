@@ -9,6 +9,9 @@
   <!-- SheetJS CDN (免後端 · 純本機解析 Excel) -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
     <!-- 烘焙數據容器 (下載本班/學年導航檔時自動內嵌) -->
+    <script id="bakedImagesScript">
+    window.BAKED_Q_IMAGES = null;
+  </script>
   <script id="bakedClassDataScript">
     window.BAKED_CLASS_DATA = null;
   </script>
@@ -28117,6 +28120,19 @@
     // 智慧資源路徑解析器 (本地 file: 開啟自動切換至 GitHub 雲端高清圖庫，避免破圖)
     const ASSET_BASE_URL = (typeof window !== 'undefined' && window.location && window.location.protocol === 'file:') ? 'https://ejanewu-gif.github.io/mathclass/' : '';
 
+    // 統一取得題目圖片網址（優先讀取離線烘焙 Base64 圖庫，100% 斷網可用）
+    function getBakedOrRemoteImgSrc(grade, qNum, year) {
+      const qPad = String(qNum).padStart(2, '0');
+      const key = `${grade}_${qPad}`;
+      if (window.BAKED_Q_IMAGES && window.BAKED_Q_IMAGES[key]) {
+        return window.BAKED_Q_IMAGES[key];
+      }
+      if (year && String(year) !== '115') {
+        return `${ASSET_BASE_URL}question_images/${year}/${grade}/q${qPad}.png`;
+      }
+      return `${ASSET_BASE_URL}question_images/g${grade}_q${qPad}.png`;
+    }
+
     // 檢查是否有烘焙資料 (離線導航版優先讀取真實班級/學年數據)
     let currentClassData = (window.BAKED_CLASS_DATA && typeof window.BAKED_CLASS_DATA === 'object')
       ? JSON.parse(JSON.stringify(window.BAKED_CLASS_DATA))
@@ -29224,11 +29240,14 @@ function loadDemoClass50A() {
       const cRateFormatted = Number(cRate).toFixed(1);
       document.getElementById('modalQuestionTitle').innerText = `${grade}年級 · 第 ${qNum} 題 試題分析 (${currentClassData.isMultiClass ? '全年級' : '本班'}通過率: ${sRateFormatted}% vs. 市平均: ${cRateFormatted}%)`;
       const modalImg = document.getElementById('modalQuestionImg');
+      const resolvedSrc = getBakedOrRemoteImgSrc(grade, qNum, '115');
       modalImg.onerror = function() {
         this.onerror = null;
-        this.src = `https://ejanewu-gif.github.io/mathclass/question_images/g${grade}_q${qPad}.png`;
+        if (!this.src.startsWith('data:')) {
+          this.src = `https://ejanewu-gif.github.io/mathclass/question_images/g${grade}_q${qPad}.png`;
+        }
       };
-      modalImg.src = `${ASSET_BASE_URL}question_images/g${grade}_q${qPad}.png`;
+      modalImg.src = resolvedSrc;
 
       const summary = (QUESTION_SUMMARY_115[grade] && QUESTION_SUMMARY_115[grade][String(qNum)]) || '該題測驗焦點';
       const promptObj = (INQUIRY_PROMPTS_115[grade] && INQUIRY_PROMPTS_115[grade][String(qNum)]) || {};
@@ -29639,7 +29658,7 @@ function loadDemoClass50A() {
           ${pageQuestions.map((qNum, qSubIdx) => {
             const globalIdx = pageIdx * pageSize + qSubIdx + 1;
             const qPad = String(qNum).padStart(2, '0');
-            const imgPath = `${ASSET_BASE_URL}question_images/115/${gradeStr}/q${qPad}.png`;
+            const imgPath = getBakedOrRemoteImgSrc(gradeStr, qNum, '115');
             return `
               <div class="q-card">
                 <div class="q-card-header">
@@ -30178,23 +30197,93 @@ function loadDemoClass50A() {
     }
 
     // ================= 核心黑科技：一鍵烘焙下載本班專屬 HTML =================
-    function downloadPlatformHtml() {
+    async function downloadPlatformHtml() {
       const d = currentClassData;
       const isCustomClass = (d.schoolName !== '台南國小' || d.className !== '50A');
-      
+      const dlBtn = document.getElementById('btnDownloadPlatform');
+      const origBtnHtml = dlBtn ? dlBtn.innerHTML : '';
+
       const classFileLabel = d.isMultiClass ? d.className : `${d.className}班`;
       let fileName = '國小數學學檢_班級自主診斷與防雷自導平臺_離線工具版.html';
       if (isCustomClass) {
         fileName = `${d.year}學年度_${d.schoolName}_${classFileLabel}_數學學力自主診斷導航.html`;
       }
 
-      let fullHtml = document.documentElement.outerHTML;
+      // 準備要內嵌的 25 題高清圖片 Base64 字典 (支援 100% 斷網開啟)
+      const gradeStr = String(d.grade || currentGrade || '3');
+      let bakedImagesMap = (window.BAKED_Q_IMAGES && typeof window.BAKED_Q_IMAGES === 'object')
+        ? Object.assign({}, window.BAKED_Q_IMAGES)
+        : {};
 
-      // 1. 注入烘焙數據：精確定位 <head> 內的 bakedClassDataScript 標籤
+      // 檢查是否已經有該年級的 25 題圖片，若無則線上抓取轉 Base64
+      const missingQs = [];
+      for (let q = 1; q <= 25; q++) {
+        const qPad = String(q).padStart(2, '0');
+        const key = `${gradeStr}_${qPad}`;
+        if (!bakedImagesMap[key]) {
+          missingQs.push({ q, qPad, key });
+        }
+      }
+
+      if (missingQs.length > 0 && navigator.onLine !== false) {
+        if (dlBtn) {
+          dlBtn.disabled = true;
+          dlBtn.innerHTML = '<span>⏳ 正在打包離線圖庫...</span>';
+        }
+        try {
+          let doneCount = 0;
+          await Promise.all(missingQs.map(async (item) => {
+            const url = `${ASSET_BASE_URL}question_images/g${gradeStr}_q${item.qPad}.png`;
+            try {
+              const resp = await fetch(url);
+              if (resp.ok) {
+                const blob = await resp.blob();
+                const dataUrl = await new Promise((resolve, reject) => {
+                  const reader = new FileReader();
+                  reader.onloadend = () => resolve(reader.result);
+                  reader.onerror = reject;
+                  reader.readAsDataURL(blob);
+                });
+                bakedImagesMap[item.key] = dataUrl;
+              }
+            } catch (e) {
+              // 單張抓不到不中斷整體下載
+            } finally {
+              doneCount++;
+              if (dlBtn) dlBtn.innerHTML = `<span>⏳ 打包離線圖庫 (${doneCount}/${missingQs.length})</span>`;
+            }
+          }));
+        } catch (err) {
+          console.warn('離線圖庫打包部分略過：', err);
+        } finally {
+          if (dlBtn) {
+            dlBtn.disabled = false;
+            dlBtn.innerHTML = origBtnHtml;
+          }
+        }
+      }
+
+      let fullHtml = document.documentElement.outerHTML;
+      const markerEnd = '<' + '/script>';
+
+      // 1. 注入烘焙圖片圖庫 (window.BAKED_Q_IMAGES)
+      const imgCount = Object.keys(bakedImagesMap).length;
+      if (imgCount > 0) {
+        const imgMarkerStart = '<script id="bakedImagesScript">';
+        const imgStr = JSON.stringify(bakedImagesMap);
+        const sImgIdx = fullHtml.indexOf(imgMarkerStart);
+        if (sImgIdx !== -1) {
+          const eImgIdx = fullHtml.indexOf(markerEnd, sImgIdx);
+          if (eImgIdx !== -1) {
+            fullHtml = fullHtml.substring(0, sImgIdx) + imgMarkerStart + 'window.BAKED_Q_IMAGES = ' + imgStr + ';' + markerEnd + fullHtml.substring(eImgIdx + markerEnd.length);
+          }
+        }
+      }
+
+      // 2. 注入烘焙數據：精確定位 <head> 內的 bakedClassDataScript 標籤
       if (isCustomClass) {
         const bakedDataStr = JSON.stringify(currentClassData);
         const markerStart = '<script id="bakedClassDataScript">';
-        const markerEnd = '<' + '/script>';
         const sIdx = fullHtml.indexOf(markerStart);
         if (sIdx !== -1) {
           const eIdx = fullHtml.indexOf(markerEnd, sIdx);
@@ -30203,7 +30292,7 @@ function loadDemoClass50A() {
           }
         }
 
-        // 2. 更新網頁標題
+        // 3. 更新網頁標題
         const classLabel = d.isMultiClass ? d.className : (d.className + '班');
         const newTitle = '<title>' + d.schoolName + ' · ' + d.year + '年度 ' + classLabel + ' 數學學力自主診斷與防雷自導平臺</title>';
         const tStart = fullHtml.indexOf('<title>');
@@ -30225,11 +30314,12 @@ function loadDemoClass50A() {
 
       if (isCustomClass) {
         const classLabel = d.isMultiClass ? d.className : (d.className + '班');
-        alert(`🎉 恭喜！已成功下載【${fileName}】！\n\n📌 此檔案已永久烘焙內嵌【${d.schoolName} · ${classLabel}】的完整大數據！\n✓ 免再上傳 Excel，雙擊即可隨點隨開\n✓ 自動串接 GitHub 高清題庫圖庫，絕不破圖、絕不轉圈卡死！\n✓ 完美支援離線使用與個人錯題卷滿版列印！`);
+        alert(`🎉 恭喜！已成功下載【${fileName}】！\n\n📌 本檔案已完成「全離線雙重烘焙」：\n✓ 永久內嵌【${d.schoolName} · ${classLabel}】完整學生大數據\n✓ 同步內嵌【${gradeStr} 年級全卷 ${imgCount} 題】高清試題圖片\n✓ 就算電腦完全沒網路、拔掉網路線，一樣高清秒開、能看圖又能印錯題卷！`);
       } else {
-        alert(`🎉 已成功下載【${fileName}】！\n\n📌 這是一個「完全獨立、免連網」的單一網頁平臺工具檔：\n\n1. 老師可將此檔案直接存放在隨身碟或個人電腦中。\n2. 雙擊開啟後，直接在自己電腦離線匯入班級 Excel 進行全班學力診斷與列印。\n3. 全程零雲端、零伺服器傳輸，資料 100% 留存在老師自己的電腦中，安全無虞！`);
+        alert(`🎉 已成功下載【${fileName}】！\n\n📌 此離線工具檔已內嵌 ${imgCount} 題高清題庫圖，雙擊開啟即可離線匯入班級 Excel 進行診斷！`);
       }
     }
+    // 相容舊名稱
     function downloadCustomClassHtml() { downloadPlatformHtml(); }
   
     // ================= 梯隊學生名單 MODAL 與 表格過濾邏輯 =================
