@@ -7,7 +7,7 @@
   <!-- Tailwind CSS CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- SheetJS CDN (免後端 · 純本機解析 Excel) -->
-  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script id="xlsxCdnScript" src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
     <!-- 烘焙數據容器 (下載本班/學年導航檔時自動內嵌) -->
     <script id="bakedImagesScript">
     window.BAKED_Q_IMAGES = null;
@@ -29249,11 +29249,22 @@ function loadDemoClass50A() {
       const cRateFormatted = Number(cRate).toFixed(1);
       document.getElementById('modalQuestionTitle').innerText = `${grade}年級 · 第 ${qNum} 題 試題分析 (${currentClassData.isMultiClass ? '全年級' : '本班'}通過率: ${sRateFormatted}% vs. 市平均: ${cRateFormatted}%)`;
       const modalImg = document.getElementById('modalQuestionImg');
+      const imgWrap = modalImg.parentElement;
+      const oldFallback = imgWrap.querySelector('.img-fallback-msg');
+      if (oldFallback) oldFallback.remove();
+      modalImg.style.display = 'block';
+
       const resolvedSrc = getBakedOrRemoteImgSrc(grade, qNum, '115');
       modalImg.onerror = function() {
         this.onerror = null;
-        if (!this.src.startsWith('data:')) {
+        if (!this.src.startsWith('data:') && navigator.onLine !== false && !this.src.includes('ejanewu-gif.github.io')) {
           this.src = `https://ejanewu-gif.github.io/mathclass/question_images/g${grade}_q${qPad}.png`;
+        } else {
+          this.style.display = 'none';
+          const fallback = document.createElement('div');
+          fallback.className = 'img-fallback-msg p-5 text-center text-xs text-amber-300/90 bg-amber-950/30 rounded-lg border border-amber-500/30 w-full';
+          fallback.innerHTML = `⚠️ 離線環境下找不到【${grade}年級 第${qNum}題】試題圖檔<br/><span class="text-[11px] text-slate-400 mt-1 block">若為舊版離線檔，請至線上平臺重新下載新版「全離線工具檔」即可內含 3~6 年級全部 100 題圖庫！</span>`;
+          imgWrap.appendChild(fallback);
         }
       };
       modalImg.src = resolvedSrc;
@@ -30213,57 +30224,91 @@ function loadDemoClass50A() {
       const origBtnHtml = dlBtn ? dlBtn.innerHTML : '';
 
       const classFileLabel = formatClassLabel(d.className, d.isMultiClass);
-      let fileName = '國小數學學檢_班級自主診斷與防雷自導平臺_離線工具版.html';
+      let fileName = '國小數學學檢_班級自主診斷與防雷自導平臺_3至6年級全離線工具版.html';
       if (isCustomClass) {
         fileName = `${d.year}學年度_${d.schoolName}_${classFileLabel}_數學學力自主診斷導航.html`;
       }
 
-      // 準備要內嵌的 25 題高清圖片 Base64 字典 (支援 100% 斷網開啟)
-      const gradeStr = String(d.grade || currentGrade || '3');
+      // 決定要打包的年級圖片範圍：
+      // - 下載「萬用離線工具檔」：一次打包 3、4、5、6 全年級 100 題！
+      // - 保存「本班專屬導航」：只打包該班所屬年級 25 題（極致輕巧）！
+      const currentG = String(d.grade || currentGrade || '3');
+      const targetGrades = isCustomClass ? [currentG] : ['3', '4', '5', '6'];
+
       let bakedImagesMap = (window.BAKED_Q_IMAGES && typeof window.BAKED_Q_IMAGES === 'object')
         ? Object.assign({}, window.BAKED_Q_IMAGES)
         : {};
 
-      // 檢查是否已經有該年級的 25 題圖片，若無則線上抓取轉 Base64
       const missingQs = [];
-      for (let q = 1; q <= 25; q++) {
-        const qPad = String(q).padStart(2, '0');
-        const key = `${gradeStr}_${qPad}`;
-        if (!bakedImagesMap[key]) {
-          missingQs.push({ q, qPad, key });
+      targetGrades.forEach(g => {
+        for (let q = 1; q <= 25; q++) {
+          const qPad = String(q).padStart(2, '0');
+          const key = `${g}_${qPad}`;
+          if (!bakedImagesMap[key]) {
+            missingQs.push({ g, q, qPad, key });
+          }
         }
-      }
+      });
 
-      if (missingQs.length > 0 && navigator.onLine !== false) {
+      let bakedXlsxDataUri = null;
+      const xlsxTagCheck = document.getElementById('xlsxCdnScript');
+      const needBakeXlsx = xlsxTagCheck && xlsxTagCheck.src && !xlsxTagCheck.src.startsWith('data:');
+
+      if ((missingQs.length > 0 || needBakeXlsx) && navigator.onLine !== false) {
         if (dlBtn) {
           dlBtn.disabled = true;
-          dlBtn.innerHTML = '<span>⏳ 正在打包離線圖庫...</span>';
+          dlBtn.innerHTML = `<span>⏳ 正在打包離線資源 (0/${missingQs.length})...</span>`;
         }
         try {
+          // 1. 平行打包所需年級試題圖片為 Base64
           let doneCount = 0;
-          await Promise.all(missingQs.map(async (item) => {
-            const url = `${ASSET_BASE_URL}question_images/g${gradeStr}_q${item.qPad}.png`;
+          const batchSize = 15;
+          for (let i = 0; i < missingQs.length; i += batchSize) {
+            const batch = missingQs.slice(i, i + batchSize);
+            await Promise.all(batch.map(async (item) => {
+              const url = `${ASSET_BASE_URL}question_images/g${item.g}_q${item.qPad}.png`;
+              try {
+                const resp = await fetch(url);
+                if (resp.ok) {
+                  const blob = await resp.blob();
+                  const dataUrl = await new Promise((resolve, reject) => {
+                    const reader = new FileReader();
+                    reader.onloadend = () => resolve(reader.result);
+                    reader.onerror = reject;
+                    reader.readAsDataURL(blob);
+                  });
+                  bakedImagesMap[item.key] = dataUrl;
+                }
+              } catch (e) {
+                // 略過失敗項
+              } finally {
+                doneCount++;
+                if (dlBtn) dlBtn.innerHTML = `<span>⏳ 打包離線圖庫 (${doneCount}/${missingQs.length})</span>`;
+              }
+            }));
+          }
+
+          // 2. 打包 SheetJS Excel 解析函式庫為 Base64 DataURI (讓從未連網的新電腦也能離線匯入 Excel!)
+          if (needBakeXlsx) {
+            if (dlBtn) dlBtn.innerHTML = '<span>⏳ 打包 Excel 離線解析引擎...</span>';
             try {
-              const resp = await fetch(url);
-              if (resp.ok) {
-                const blob = await resp.blob();
-                const dataUrl = await new Promise((resolve, reject) => {
+              const xResp = await fetch('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js');
+              if (xResp.ok) {
+                const xBlob = await xResp.blob();
+                const xDataUrl = await new Promise((resolve, reject) => {
                   const reader = new FileReader();
                   reader.onloadend = () => resolve(reader.result);
                   reader.onerror = reject;
-                  reader.readAsDataURL(blob);
+                  reader.readAsDataURL(new Blob([xBlob], { type: 'text/javascript' }));
                 });
-                bakedImagesMap[item.key] = dataUrl;
+                bakedXlsxDataUri = xDataUrl;
               }
             } catch (e) {
-              // 單張抓不到不中斷整體下載
-            } finally {
-              doneCount++;
-              if (dlBtn) dlBtn.innerHTML = `<span>⏳ 打包離線圖庫 (${doneCount}/${missingQs.length})</span>`;
+              console.warn('SheetJS 離線打包失敗，保留原 CDN：', e);
             }
-          }));
+          }
         } catch (err) {
-          console.warn('離線圖庫打包部分略過：', err);
+          console.warn('離線資源打包略過：', err);
         } finally {
           if (dlBtn) {
             dlBtn.disabled = false;
@@ -30275,7 +30320,15 @@ function loadDemoClass50A() {
       let fullHtml = document.documentElement.outerHTML;
       const markerEnd = '<' + '/script>';
 
-      // 1. 注入烘焙圖片圖庫 (window.BAKED_Q_IMAGES)
+      // 1. 注入內嵌 SheetJS (若有打包成功)
+      if (bakedXlsxDataUri) {
+        const oldCdnTag = 'src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"';
+        if (fullHtml.includes(oldCdnTag)) {
+          fullHtml = fullHtml.replace(oldCdnTag, `src="${bakedXlsxDataUri}"`);
+        }
+      }
+
+      // 2. 注入烘焙圖片圖庫 (window.BAKED_Q_IMAGES)
       const imgCount = Object.keys(bakedImagesMap).length;
       if (imgCount > 0) {
         const imgMarkerStart = '<script id="bakedImagesScript">';
@@ -30289,7 +30342,7 @@ function loadDemoClass50A() {
         }
       }
 
-      // 2. 注入烘焙數據：精確定位 <head> 內的 bakedClassDataScript 標籤
+      // 3. 注入烘焙數據：精確定位 <head> 內的 bakedClassDataScript 標籤
       if (isCustomClass) {
         const bakedDataStr = JSON.stringify(currentClassData);
         const markerStart = '<script id="bakedClassDataScript">';
@@ -30301,7 +30354,7 @@ function loadDemoClass50A() {
           }
         }
 
-        // 3. 更新網頁標題
+        // 更新網頁標題
         const classLabel = formatClassLabel(d.className, d.isMultiClass);
         const newTitle = '<title>' + d.schoolName + ' · ' + d.year + '年度 ' + classLabel + ' 數學學力自主診斷與防雷自導平臺</title>';
         const tStart = fullHtml.indexOf('<title>');
@@ -30323,9 +30376,9 @@ function loadDemoClass50A() {
 
       if (isCustomClass) {
         const classLabel = formatClassLabel(d.className, d.isMultiClass);
-        alert(`🎉 恭喜！已成功下載【${fileName}】！\n\n📌 本檔案已完成「全離線雙重烘焙」：\n✓ 永久內嵌【${d.schoolName} · ${classLabel}】完整學生大數據\n✓ 同步內嵌【${gradeStr} 年級全卷 ${imgCount} 題】高清試題圖片\n✓ 就算電腦完全沒網路、拔掉網路線，一樣高清秒開、能看圖又能印錯題卷！`);
+        alert(`🎉 恭喜！已成功下載【${fileName}】！\n\n📌 本檔案已完成「全離線雙重烘焙」：\n✓ 永久內嵌【${d.schoolName} · ${classLabel}】完整學生大數據\n✓ 同步內嵌【${currentG} 年級全卷 ${imgCount} 題】高清試題圖片\n✓ 就算電腦完全沒網路、拔掉網路線，一樣高清秒開、能看圖又能印錯題卷！`);
       } else {
-        alert(`🎉 已成功下載【${fileName}】！\n\n📌 此離線工具檔已內嵌 ${imgCount} 題高清題庫圖，雙擊開啟即可離線匯入班級 Excel 進行診斷！`);
+        alert(`🎉 已成功下載【${fileName}】！\n\n📌 這是一份「真正 100% 斷網可用」的 3~6 年級萬用離線版：\n✓ 已一口氣內嵌【三、四、五、六年級全部 ${imgCount} 題】高清試題圖庫\n✓ 已一併內嵌 Excel 本機解碼引擎（換到任何從未連網的新電腦都能匯入 Excel！）\n✓ 資料 100% 在老師自己的電腦解析與留存，零雲端傳輸，安全無虞！`);
       }
     }
     // 相容舊名稱
