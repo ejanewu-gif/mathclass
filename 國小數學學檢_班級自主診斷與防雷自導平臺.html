@@ -28121,6 +28121,15 @@
     const ASSET_BASE_URL = (typeof window !== 'undefined' && window.location && window.location.protocol === 'file:') ? 'https://ejanewu-gif.github.io/mathclass/' : '';
 
     // 統一取得題目圖片網址（優先讀取離線烘焙 Base64 圖庫，100% 斷網可用）
+    
+    // 班級名稱防重複「班」字格式化助手
+    function formatClassLabel(name, isMulti) {
+      const s = String(name || '').trim();
+      if (!s) return '';
+      if (isMulti || s.includes('全年級') || s.endsWith('班')) return s;
+      return s + '班';
+    }
+
     function getBakedOrRemoteImgSrc(grade, qNum, year) {
       const qPad = String(qNum).padStart(2, '0');
       const key = `${grade}_${qPad}`;
@@ -28558,7 +28567,7 @@ function loadDemoClass50A() {
       const isMultiClass = classList.length > 1;
       const displayClassName = isMultiClass 
         ? `${grade}年級全年級 (共${classList.length}班 · ${students.length}人)`
-        : (classList[0] || '301') + '班';
+        : formatClassLabel(classList[0] || '301', false);
 
       currentClassData = {
         mode: 'personal_sheets',
@@ -28655,7 +28664,7 @@ function loadDemoClass50A() {
 
       renderFullClassDashboard();
       initStep3Units();
-      alert(`🎉 成功解析！已載入【${currentClassData.schoolName} ${currentClassData.grade}年級 ${currentClassData.className}班】共 ${students.length} 位學生數據。`);
+      alert(`🎉 成功解析！已載入【${currentClassData.schoolName} ${currentClassData.grade}年級 ${formatClassLabel(currentClassData.className, false)}】共 ${students.length} 位學生數據。`);
     }
 
     // 核心渲染總入口
@@ -28728,8 +28737,8 @@ function loadDemoClass50A() {
 
       // 標題更新
       const modeText = d.mode === 'personal_sheets' ? '（個人成績真跡解碼版）' : '（成績總表版）';
-      const classSuffix = d.isMultiClass ? '' : '班';
-      document.getElementById('currentClassTitle').innerText = `${d.schoolName} · ${d.year}年度 ${d.className}${classSuffix} (導師:${d.teacher})`;
+      const headerClassLabel = formatClassLabel(d.className, d.isMultiClass);
+      document.getElementById('currentClassTitle').innerText = `${d.schoolName} · ${d.year}年度 ${headerClassLabel} (導師:${d.teacher})`;
       document.getElementById('currentStatusBadge').innerText = `${validStudents.length}人 (應試)`;
       document.getElementById('selectedGradeLabel').innerText = `${d.grade} 年級 (上學期)`;
 
@@ -29306,7 +29315,7 @@ function loadDemoClass50A() {
         const btn = document.createElement('button');
         const isActive = (currentSelectedClassFilter === cName);
         btn.className = `px-2.5 py-0.5 rounded text-xs font-bold transition ${isActive ? 'bg-sky-500 text-slate-950 shadow' : 'text-slate-300 hover:text-white hover:bg-white/5'}`;
-        btn.innerText = `${cName}班 (${count})`;
+        btn.innerText = `${formatClassLabel(cName, false)} (${count})`;
         btn.onclick = () => setClassFilter(cName);
         container.appendChild(btn);
       });
@@ -29423,8 +29432,8 @@ function loadDemoClass50A() {
         : student.name;
 
       document.getElementById('prescriptionStudentTitle').innerText = `${displayName} 同學 · 個人數學學力診斷處方箋`;
-      const classLabel = (student.className && currentClassData.isMultiClass) ? (student.className + '班 ') : '';
-      document.getElementById('prescriptionStudentMeta').innerText = `班級：${classLabel || (currentClassData.className + ' ')}｜ 座號：${student.seat} ｜ 等級：${student.level || '基礎'} ｜ 答對率：${(student.score*100).toFixed(0)}% ｜ 全市 PR：${student.pr_city || '-'}`;
+      const prescClassLabel = formatClassLabel(student.className || currentClassData.className, false);
+      document.getElementById('prescriptionStudentMeta').innerText = `班級：${prescClassLabel} ｜ 座號：${student.seat} ｜ 等級：${student.level || '基礎'} ｜ 答對率：${(student.score*100).toFixed(0)}% ｜ 全市 PR：${student.pr_city || '-'}`;
 
       // 4大對比卡
       document.getElementById('persStatPersonal').innerText = `${(student.score*100).toFixed(0)}%`;
@@ -29567,7 +29576,7 @@ function loadDemoClass50A() {
 
       const schoolName = currentClassData.schoolName || currentSchool || '國小';
       const gradeStr = currentGrade || '5';
-      const className = currentClassData.className || '班級';
+      const className = formatClassLabel(student.className || currentClassData.className || '班級', false);
       const displayName = student.name;
 
       // 找出最弱的向度
@@ -29592,7 +29601,7 @@ function loadDemoClass50A() {
 <html lang="zh-TW">
 <head>
   <meta charset="UTF-8">
-  <title>${schoolName} - ${className}班 ${displayName} 同學個人錯題訂正複習單</title>
+  <title>${schoolName} - ${className} ${displayName} 同學個人錯題訂正複習單</title>
   <style>
     @page { size: A4 landscape; margin: 6mm 10mm; }
     * { box-sizing: border-box; }
@@ -29641,13 +29650,13 @@ function loadDemoClass50A() {
         <div>
           <div class="exam-header">
             <div class="title-area">
-              <h1 class="main-title">${schoolName} · ${className}班 【${displayName}】同學 數學學力專屬補救訂正卷</h1>
+              <h1 class="main-title">${schoolName} · ${className} 【${displayName}】同學 數學學力專屬補救訂正卷</h1>
               <div class="sub-title">【個人答錯 ${wrongList.length} 題精準補救】· 優先加強向度：${weakDimText}</div>
             </div>
             <div class="score-box"><span class="score-title">訂正完成簽章</span></div>
           </div>
           <div class="meta-bar">
-            <span>班級：${className} 班</span>
+            <span>班級：${className}</span>
             <span>座號：${student.seat} 號</span>
             <span>姓名：${displayName}</span>
             <span>個人答對率：${(student.score*100).toFixed(0)}% (PR ${student.pr_city || '-'})</span>
@@ -30203,7 +30212,7 @@ function loadDemoClass50A() {
       const dlBtn = document.getElementById('btnDownloadPlatform');
       const origBtnHtml = dlBtn ? dlBtn.innerHTML : '';
 
-      const classFileLabel = d.isMultiClass ? d.className : `${d.className}班`;
+      const classFileLabel = formatClassLabel(d.className, d.isMultiClass);
       let fileName = '國小數學學檢_班級自主診斷與防雷自導平臺_離線工具版.html';
       if (isCustomClass) {
         fileName = `${d.year}學年度_${d.schoolName}_${classFileLabel}_數學學力自主診斷導航.html`;
@@ -30293,7 +30302,7 @@ function loadDemoClass50A() {
         }
 
         // 3. 更新網頁標題
-        const classLabel = d.isMultiClass ? d.className : (d.className + '班');
+        const classLabel = formatClassLabel(d.className, d.isMultiClass);
         const newTitle = '<title>' + d.schoolName + ' · ' + d.year + '年度 ' + classLabel + ' 數學學力自主診斷與防雷自導平臺</title>';
         const tStart = fullHtml.indexOf('<title>');
         const tEnd = fullHtml.indexOf('</title>');
@@ -30313,7 +30322,7 @@ function loadDemoClass50A() {
       URL.revokeObjectURL(url);
 
       if (isCustomClass) {
-        const classLabel = d.isMultiClass ? d.className : (d.className + '班');
+        const classLabel = formatClassLabel(d.className, d.isMultiClass);
         alert(`🎉 恭喜！已成功下載【${fileName}】！\n\n📌 本檔案已完成「全離線雙重烘焙」：\n✓ 永久內嵌【${d.schoolName} · ${classLabel}】完整學生大數據\n✓ 同步內嵌【${gradeStr} 年級全卷 ${imgCount} 題】高清試題圖片\n✓ 就算電腦完全沒網路、拔掉網路線，一樣高清秒開、能看圖又能印錯題卷！`);
       } else {
         alert(`🎉 已成功下載【${fileName}】！\n\n📌 此離線工具檔已內嵌 ${imgCount} 題高清題庫圖，雙擊開啟即可離線匯入班級 Excel 進行診斷！`);
