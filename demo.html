@@ -689,13 +689,13 @@
             <div class="flex items-center gap-2">
               <span class="text-xl">🎯</span>
               <h3 id="cohortWeakTitle" class="text-base font-black text-rose-300 chalk-title">
-                該年級弱點 · 普遍受挫之處
+                該年級弱點 · 普遍低於市平均之處
               </h3>
             </div>
             <span class="text-xs px-2 py-0.5 rounded bg-rose-950 text-rose-300 font-bold">鎖定共備</span>
           </div>
           <p class="text-xs text-slate-300 mt-2">
-            該梯次學生失分較重且落後市平均之題目，建議作為課堂防雷重點：
+            該梯次學生落後市平均幅度最多之題目，建議作為課堂防雷重點：
           </p>
           <div id="cohortWeaknessesList" class="space-y-2 mt-4">
             <!-- Dynamically populated -->
@@ -713,7 +713,7 @@
               該年級全 25 題檢測試卷通過率矩陣
             </h3>
             <p class="text-xs text-slate-400 mt-0.5">
-              綠色：高於市平均 | 紅色：低於市平均 | <strong>點擊任一題號，下方即時展開試題原圖截圖與數據診斷</strong>
+              綠色：高於或等於市平均 | 紅色：低於市平均 | <strong>點擊任一題號，下方即時展開試題原圖截圖與數據診斷</strong>
             </p>
           </div>
         </div>
@@ -29033,7 +29033,7 @@ const LEVEL_EXAMPLES_DB = {
       // Update Titles
       document.getElementById('cohortChartTitle').innerText = `${cfg.name} · 檢測歷程走勢圖`;
       document.getElementById('cohortAdvTitle').innerText = `${cfg.name} · 大幅超越市平均題型`;
-      document.getElementById('cohortWeakTitle').innerText = `${cfg.name} · 普遍受挫之處`;
+      document.getElementById('cohortWeakTitle').innerText = `${cfg.name} · 普遍低於市平均之處`;
       document.getElementById('cohortMatrixHeader').innerHTML = `<span>📋</span> ${cfg.name} · 最新試卷全 25 題通過率矩陣`;
       document.getElementById('cohortSummaryNarrative').innerHTML = cfg.narrative;
 
@@ -29318,14 +29318,11 @@ const LEVEL_EXAMPLES_DB = {
 
         if (sVal !== undefined && cVal !== undefined) {
           const diff = sVal - cVal;
-          if (diff >= 5) {
+          if (diff >= 0) {
             bgClass = 'bg-emerald-600/80 text-white font-bold border border-emerald-400 shadow-sm';
             diffStr = `+${diff.toFixed(1)}%`;
-          } else if (diff <= -5) {
-            bgClass = 'bg-rose-700/80 text-white font-bold border border-rose-400 shadow-sm';
-            diffStr = `${diff.toFixed(1)}%`;
           } else {
-            bgClass = 'bg-amber-600/70 text-slate-100 border border-amber-400/50';
+            bgClass = 'bg-rose-700/80 text-white font-bold border border-rose-400 shadow-sm';
             diffStr = `${diff.toFixed(1)}%`;
           }
         }
