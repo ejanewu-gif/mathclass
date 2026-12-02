@@ -455,7 +455,7 @@
                 100% 個人成績真實解碼
               </span>
             </h3>
-            <p class="text-xs text-slate-400 mt-0.5">
+            <p id="matrixModeSubDesc" class="text-xs text-slate-400 mt-0.5">
               綠色：高於市平均 | 紅色：低於市平均 | <strong>點擊任一題目方塊，立即展開試題原卷、迷思解析與【<span id="lblMatrixSubDesc">本班</span>答錯學生名單】</strong>
             </p>
           </div>
@@ -572,11 +572,16 @@
             </div>
           </div>
 
-          <div class="flex items-center gap-2">
-            <span class="text-xs text-amber-300 font-bold">2. 年級進度：</span>
-            <span id="selectedGradeLabel" class="px-3 py-1 rounded bg-emerald-950 border border-emerald-400/40 text-emerald-300 text-xs font-bold">
-              六年級 (上學期)
-            </span>
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="text-xs text-amber-300 font-bold">2. 教學年級：</span>
+            <div class="inline-flex rounded-lg bg-black/50 p-1 border border-white/10">
+              <button id="step3GradeBtn_3" onclick="switchStep3Grade('3')" class="px-2.5 py-1 text-xs font-bold rounded-md text-slate-300 hover:text-white transition">3年級</button>
+              <button id="step3GradeBtn_4" onclick="switchStep3Grade('4')" class="px-2.5 py-1 text-xs font-bold rounded-md text-slate-300 hover:text-white transition">4年級</button>
+              <button id="step3GradeBtn_5" onclick="switchStep3Grade('5')" class="px-2.5 py-1 text-xs font-bold rounded-md bg-emerald-500 text-slate-950 transition">5年級</button>
+              <button id="step3GradeBtn_6" onclick="switchStep3Grade('6')" class="px-2.5 py-1 text-xs font-bold rounded-md text-slate-300 hover:text-white transition">6年級</button>
+            </div>
+            <span id="step3GradeHint" class="text-[11px] text-emerald-300/90"></span>
+            <span id="selectedGradeLabel" class="hidden"></span>
           </div>
 
           <div class="ml-auto text-xs text-amber-300/90 font-mono">
@@ -28215,6 +28220,7 @@
     let maskStudentNames = true;
     let currentPublisher = '康軒';
     let currentGrade = '5';
+    let step3Grade = '5';
     let currentSchool = '台南國小';
     let currentSelectedUnitObj = null;
 
@@ -28256,6 +28262,7 @@
     function loadDemoClass() {
       currentClassData = JSON.parse(JSON.stringify(DEFAULT_CLASS_DATA));
       currentGrade = currentClassData.grade || '6';
+      step3Grade = currentGrade;
       renderFullClassDashboard();
       initStep3Units();
       alert('已成功載入「南興國小 115 年度 601 班」示範資料！');
@@ -28278,6 +28285,7 @@
 function loadDemoClass50A() {
       currentClassData = JSON.parse(JSON.stringify(DEFAULT_PERSONAL_CLASS_DATA));
       currentGrade = currentClassData.grade || '5';
+      step3Grade = currentGrade;
       currentSchool = currentClassData.schoolName || '南興國小';
       renderFullClassDashboard();
       initStep3Units();
@@ -28286,77 +28294,62 @@ function loadDemoClass50A() {
 
     // 智慧雙模 Excel 解析器 (自動判斷是「個人成績多分頁」還是「班級成績總表」)
     
-    // 多檔案並行合流處理器 (學年主任/校長專用：一次框選全學年所有班級)
+    // 多檔案並行合流處理器 (支援全國個人成績單多檔合流 ＋ 臺南市系統班級總表多檔合流)
     async function processMultipleExcelFiles(files) {
       try {
-        const allBlocks = [];
-        let validFileCount = 0;
-        const fileNames = [];
+        const allPersonalBlocks = [];
+        const allSummaryStudents = [];
+        const summaryMetaList = [];
+        let validPersonalFiles = 0;
+        let validSummaryFiles = 0;
 
         for (const file of files) {
           const buffer = await file.arrayBuffer();
           const workbook = XLSX.read(new Uint8Array(buffer), {type: 'array'});
-          const blocks = extractRawStudentBlocksFromWorkbook(workbook);
-          if (blocks && blocks.length > 0) {
-            allBlocks.push(...blocks);
-            validFileCount++;
-            fileNames.push(file.name);
+          const sheetNames = workbook.SheetNames || [];
+          if (sheetNames.length === 0) continue;
+
+          const personalSheets = sheetNames.filter(name => name.includes('成績') || name !== 'Worksheet');
+          let isPersonalMode = personalSheets.length > 1;
+          const firstSheet = workbook.Sheets[sheetNames[0]];
+          const firstRows = XLSX.utils.sheet_to_json(firstSheet, {header: 1});
+          if (!isPersonalMode && firstRows && firstRows.length > 0) {
+            for (let r = 0; r < Math.min(25, firstRows.length); r++) {
+              const rStr = JSON.stringify(firstRows[r] || '');
+              if (rStr.includes('所屬縣市') || rStr.includes('學生姓名') || rStr.includes('評量向度')) {
+                isPersonalMode = true;
+                break;
+              }
+            }
           }
-        }
 
-        if (allBlocks.length === 0) {
-          alert('未能從所選取的 ' + files.length + ' 個檔案中辨識出個人成績資料，請確認檔案格式！');
-          return;
-        }
-
-        parseAndRenderStudentBlocks(allBlocks, `一次匯入 ${validFileCount} 個班級檔案`);
-      } catch (err) {
-        console.error(err);
-        alert('多檔案合流解析失敗：' + err.message);
-      }
-    }
-
-    // 從 Workbook 中抽取出所有學生的成績卡片塊 (支援單Sheet垂直堆疊 或 每個學生一Sheet)
-    function extractRawStudentBlocksFromWorkbook(workbook) {
-      const rawStudentBlocks = [];
-      if (!workbook || !workbook.SheetNames) return rawStudentBlocks;
-
-      workbook.SheetNames.forEach(sheetName => {
-        const sheet = workbook.Sheets[sheetName];
-        if (!sheet) return;
-        const rows = XLSX.utils.sheet_to_json(sheet, {header: 1});
-        if (!rows || rows.length < 5) return;
-
-        // 偵測是否為單一工作表垂直堆疊多位學生
-        const splitIndices = [];
-        for (let r = 0; r < rows.length; r++) {
-          const row = rows[r];
-          if (!row) continue;
-          const r0 = String(row[0] || '').trim();
-          const r1 = String(row[1] || '').trim();
-          if (r0 === '所屬縣市' || r0 === '學校名稱' || r1 === '所屬縣市' || r1 === '學校名稱') {
-            if (splitIndices.length === 0 || (r - splitIndices[splitIndices.length - 1] > 10)) {
-              splitIndices.push(r);
+          if (isPersonalMode) {
+            const blocks = extractRawStudentBlocksFromWorkbook(workbook);
+            if (blocks && blocks.length > 0) {
+              allPersonalBlocks.push(...blocks);
+              validPersonalFiles++;
+            }
+          } else {
+            const res = extractSummarySheetData(workbook);
+            if (res && res.students.length > 0) {
+              allSummaryStudents.push(...res.students);
+              summaryMetaList.push(res.meta);
+              validSummaryFiles++;
             }
           }
         }
 
-        if (splitIndices.length > 1) {
-          for (let i = 0; i < splitIndices.length; i++) {
-            const start = splitIndices[i];
-            const end = (i + 1 < splitIndices.length) ? splitIndices[i + 1] : rows.length;
-            const block = rows.slice(start, end);
-            if (block.length >= 5) rawStudentBlocks.push(block);
-          }
+        if (allPersonalBlocks.length > 0) {
+          parseAndRenderStudentBlocks(allPersonalBlocks, `一次匯入 ${validPersonalFiles} 個班級個人成績檔`);
+        } else if (allSummaryStudents.length > 0) {
+          finalizeSummarySheetData(allSummaryStudents, summaryMetaList, `一次匯入 ${validSummaryFiles} 個臺南市班級總表`);
         } else {
-          // 單一工作表即為一位學生 (排除空白或總表 Worksheet)
-          const firstRowsStr = rows.slice(0, 5).map(r => (r||[]).join(',')).join(';');
-          if (firstRowsStr.includes('所屬縣市') || firstRowsStr.includes('學生姓名') || firstRowsStr.includes('學校名稱')) {
-            rawStudentBlocks.push(rows);
-          }
+          alert('未能從所選取的 ' + files.length + ' 個檔案中辨識出有效的學力檢測成績資料，請確認檔案格式！');
         }
-      });
-      return rawStudentBlocks;
+      } catch (err) {
+        console.error(err);
+        alert('多檔案合流解析失敗：' + err.message);
+      }
     }
 
     // 單一 Excel 處理器
@@ -28650,6 +28643,7 @@ function loadDemoClass50A() {
       };
 
       currentGrade = grade;
+      step3Grade = grade;
       currentSchool = currentClassData.schoolName;
 
       renderFullClassDashboard();
@@ -28663,18 +28657,13 @@ function loadDemoClass50A() {
     }
 
 
-    function parseSummarySheetWorkbook(workbook) {
+    // 從單一臺南市系統總表 Workbook 提取學生陣列與詮釋資料
+    function extractSummarySheetData(workbook) {
       const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
       const jsonRows = XLSX.utils.sheet_to_json(firstSheet, {header: 1});
-      
-      if (jsonRows.length < 3) {
-        alert('檔案格式不符，請確認是臺南市學檢成績查詢系統下載之班級 Excel！');
-        return;
-      }
+      if (!jsonRows || jsonRows.length < 3) return null;
 
-      const r1 = jsonRows[0] || [];
       const r2 = jsonRows[1] || [];
-
       const dimColMap = {};
       for (let c = 16; c < r2.length; c++) {
         const val = String(r2[c] || '').trim();
@@ -28683,14 +28672,29 @@ function loadDemoClass50A() {
         }
       }
 
+      const sampleRow = jsonRows[2] || [];
+      const year = String(sampleRow[0] || '115').trim();
+      const schoolName = String(sampleRow[2] || '受測國小').trim();
+      const subject = String(sampleRow[3] || '數學').trim();
+      const excelGrade = String(sampleRow[4] || '6').trim();
+      const rawClassName = String(sampleRow[5] || '班級').trim();
+      const teacher = String(sampleRow[9] || '導師').trim();
+
       const students = [];
       for (let i = 2; i < jsonRows.length; i++) {
         const row = jsonRows[i];
+        if (!row) continue;
         const name = row[7];
         if (!name) continue;
 
+        const rowClass = String(row[5] || rawClassName || '班級').trim();
+        const seat = String(row[6] || '').trim().padStart(2, '0');
+        const uid = `${rowClass}_${seat}`;
+
         const s = {
-          seat: String(row[6] || '').padStart(2, '0'),
+          uid: uid,
+          className: rowClass,
+          seat: seat,
           name: String(name).trim(),
           gender: String(row[8] || '').trim(),
           special: String(row[10] || '').trim(),
@@ -28706,31 +28710,109 @@ function loadDemoClass50A() {
           const rateVal = row[colIdx];
           const corrVal = row[colIdx - 1];
           s.dims[dimName] = {
-            corr: (corrVal !== '' && corrVal !== undefined) ? parseInt(corrVal) : null,
-            rate: (rateVal !== '' && rateVal !== undefined) ? parseFloat(rateVal) : null
+            corr: (corrVal !== '' && corrVal !== undefined && corrVal !== null) ? parseInt(corrVal) : null,
+            rate: (rateVal !== '' && rateVal !== undefined && rateVal !== null) ? parseFloat(rateVal) : null
           };
         }
         students.push(s);
       }
 
-      const sampleRow = jsonRows[2];
+      return {
+        students: students,
+        meta: { year, schoolName, subject, excelGrade, className: rawClassName, teacher }
+      };
+    }
+
+    // 智慧指紋偵測：從學生各向度「答對題數/答對率」反推試卷實際題數分佈，識別跨學年度升級檔案的真實施測年級
+    function detectSummaryExamGrade(excelGrade, validStudents) {
+      const counts = {};
+      for (const s of validStudents) {
+        if (!s.dims) continue;
+        for (const [k, v] of Object.entries(s.dims)) {
+          if (!counts[k] && v.corr !== null && v.corr !== undefined && v.rate > 0) {
+            counts[k] = Math.round(v.corr / v.rate);
+          }
+        }
+      }
+
+      // 比對 115 年實測試卷題數指紋
+      if ((counts['數與計算'] === 15 && counts['量與實測'] === 4 && counts['空間與形狀'] === 4) ||
+          (counts['概念理解'] === 11 && counts['程序執行'] === 7 && counts['解題思考'] === 7)) {
+        return '3';
+      }
+      if ((counts['數與計算'] === 11 && counts['量與實測'] === 2 && counts['空間與形狀'] === 6 && counts['關係'] === 5) ||
+          (counts['概念理解'] === 13 && counts['程序執行'] === 10 && counts['解題思考'] === 2)) {
+        return '5';
+      }
+      return String(excelGrade || '6');
+    }
+
+    // 彙整並渲染單一或多個臺南市總表班級資料
+    function finalizeSummarySheetData(students, metaList, sourceInfo) {
+      if (!students || students.length === 0) {
+        alert('檔案內未解析到有效學生資料，請確認格式！');
+        return;
+      }
+
+      const firstMeta = metaList[0] || {};
+      const classSet = new Set(students.map(s => s.className).filter(Boolean));
+      const classList = Array.from(classSet).sort();
+      const isMultiClass = classList.length > 1;
+
+      const excelGrade = firstMeta.excelGrade || '6';
+      const validStudents = students.filter(s => s.special === '否' && s.score !== null);
+      const detectedExamGrade = detectSummaryExamGrade(excelGrade, validStudents);
+
+      const displayClassName = isMultiClass
+        ? `${excelGrade}年級全年級 (共${classList.length}班 · ${students.length}人)`
+        : formatClassLabel(classList[0] || firstMeta.className || '班級', false);
+
       currentClassData = {
         mode: 'summary_sheet',
-        year: String(sampleRow[0] || '115'),
-        schoolName: String(sampleRow[2] || '受測國小'),
-        grade: String(sampleRow[4] || '6'),
-        className: String(sampleRow[5] || '班級'),
-        teacher: String(sampleRow[9] || '導師'),
-        subject: String(sampleRow[3] || '數學'),
+        isMultiClass: isMultiClass,
+        classList: classList,
+        year: firstMeta.year || '115',
+        schoolName: firstMeta.schoolName || '受測國小',
+        grade: detectedExamGrade,       // Step 1/2 診斷採用的試卷真實年級
+        teachGrade: excelGrade,         // 學生現就讀年級
+        className: displayClassName,
+        teacher: isMultiClass ? '學年全體導師' : (firstMeta.teacher || '導師'),
+        subject: firstMeta.subject || '數學',
         students: students
       };
 
-      currentGrade = currentClassData.grade || '6';
-      currentSchool = currentClassData.schoolName || '南興國小';
+      currentGrade = detectedExamGrade;
+      step3Grade = excelGrade; // Step 3 自動對準目前就讀年級備課！
+      currentSchool = currentClassData.schoolName;
 
       renderFullClassDashboard();
       initStep3Units();
-      alert(`🎉 成功解析！已載入【${currentClassData.schoolName} ${currentClassData.grade}年級 ${formatClassLabel(currentClassData.className, false)}】共 ${students.length} 位學生數據。`);
+
+      const gradeGapNote = (detectedExamGrade !== excelGrade)
+        ? `
+
+💡 智慧識別學制時間差：
+檔案標註學生現就讀【${excelGrade}年級】，但考卷題數分佈屬於【${detectedExamGrade}年級施測卷】。
+✓ Step 1 & 2 已自動對照 ${detectedExamGrade}年級全市常模
+✓ Step 3 已自動切換至【${excelGrade}年級】課本進度供您備課！`
+        : '';
+
+      const multiNote = isMultiClass ? `
+🌟 已合併 ${classList.join('、')} 共 ${classList.length} 班，名冊頂部可隨時切換單班或全年級查看！` : '';
+
+      alert(`🎉 成功解析【臺南市系統總表】！
+已載入【${currentClassData.schoolName} · ${displayClassName}】共 ${students.length} 位學生數據。${multiNote}${gradeGapNote}
+
+📌 提醒：臺南市總表未含單題對錯明細，Step 2 單題區將改為顯示全市各題通過率參考。`);
+    }
+
+    function parseSummarySheetWorkbook(workbook) {
+      const res = extractSummarySheetData(workbook);
+      if (!res || res.students.length === 0) {
+        alert('檔案格式不符，請確認是臺南市學檢成績查詢系統下載之班級 Excel！');
+        return;
+      }
+      finalizeSummarySheetData(res.students, [res.meta], '單一總表');
     }
 
     // 核心渲染總入口
@@ -28778,6 +28860,31 @@ function loadDemoClass50A() {
       // 7. 學生清單標題
       const elTblTitle = document.getElementById('lblStudentTableTitle');
       if (elTblTitle) elTblTitle.innerText = `${scopeAll}學生個別化落點與關懷清單`;
+
+      // 8. 若為臺南市總表模式，動態切換 Step 2 單題區塊之標題、徽章與副標（防止誤導）
+      const isSummary = (currentClassData && currentClassData.mode === 'summary_sheet');
+      const badge = document.getElementById('matrixModeBadge');
+      const subDesc = document.getElementById('matrixModeSubDesc');
+      if (isSummary) {
+        if (elTopAdv) elTopAdv.innerText = '全市最易掌握 Top 3 題型 (總表無單班明細)';
+        if (elTopWeak) elTopWeak.innerText = '全市大魔王 Top 3 題型 (總表無單班明細)';
+        if (elMatrixTitle) elMatrixTitle.innerText = `${currentGrade}年級試卷 25 題【全市通過率】一覽`;
+        if (badge) {
+          badge.className = 'text-[10px] px-2 py-0.5 rounded font-mono bg-amber-950 text-amber-300 border border-amber-400/40';
+          badge.innerText = '臺南市總表模式 · 全市難度參考';
+        }
+        if (subDesc) {
+          subDesc.innerHTML = '⚠️ 臺南市系統總表僅含向度成績、未附單題對錯；此區改顯示<strong>該卷全市通過率</strong>（綠色 ≥60%、紅色 &lt;50%）。<strong>點擊方塊照常可放大看原卷與教學防雷指引！</strong>';
+        }
+      } else {
+        if (badge) {
+          badge.className = 'text-[10px] px-2 py-0.5 rounded font-mono bg-emerald-950 text-emerald-300 border border-emerald-400/30';
+          badge.innerText = '100% 個人成績真實解碼';
+        }
+        if (subDesc) {
+          subDesc.innerHTML = `綠色：高於市平均 | 紅色：低於市平均 | <strong>點擊任一題目方塊，立即展開試題原卷、迷思解析與【<span id="lblMatrixSubDesc">${scopeThis}</span>答錯學生名單】</strong>`;
+        }
+      }
     }
 
     function renderFullClassDashboard() {
@@ -28964,27 +29071,38 @@ function loadDemoClass50A() {
       }
 
       if (qNums.size === 0) {
-        const defaultDimMapGrade5 = {
-          '數與計算': [3, 5, 6, 10, 15, 16, 17, 19, 20, 22, 23],
-          '量與實測': [18, 25],
-          '空間與形狀': [4, 7, 9, 12, 21, 24],
-          '資料與不確定性': [1],
-          '關係': [2, 8, 11, 13, 14],
-          '概念理解': [1, 2, 4, 9, 10, 11, 13, 14, 15, 17, 20, 21, 23],
-          '程序執行': [3, 5, 6, 8, 16, 18, 19, 22, 24, 25],
-          '解題思考': [7, 12]
+        const defaultDimMaps = {
+          '3': {
+            '數與計算': [1, 3, 5, 6, 8, 10, 11, 14, 15, 16, 18, 19, 21, 24, 25],
+            '量與實測': [4, 12, 20, 22],
+            '空間與形狀': [7, 13, 17, 23],
+            '關係': [2, 9],
+            '概念理解': [1, 2, 7, 8, 9, 12, 19, 20, 16, 18, 24],
+            '程序執行': [4, 5, 6, 14, 17, 3, 25],
+            '解題思考': [10, 11, 13, 21, 22, 15, 23]
+          },
+          '5': {
+            '數與計算': [3, 5, 6, 10, 15, 16, 17, 19, 20, 22, 23],
+            '量與實測': [18, 25],
+            '空間與形狀': [4, 7, 9, 12, 21, 24],
+            '資料與不確定性': [1],
+            '關係': [2, 8, 11, 13, 14],
+            '概念理解': [1, 2, 4, 9, 10, 11, 13, 14, 15, 17, 20, 21, 23],
+            '程序執行': [3, 5, 6, 8, 16, 18, 19, 22, 24, 25],
+            '解題思考': [7, 12]
+          },
+          '6': {
+            '數與計算': [1, 3, 5, 7, 10, 11, 12, 13, 21, 23],
+            '量與實測': [4, 14, 16, 20, 25],
+            '空間與形狀': [8, 15, 18, 19, 22, 24],
+            '資料與不確定性': [9],
+            '關係': [2, 6, 17],
+            '概念理解': [1, 2, 4, 5, 7, 8, 9, 15, 18, 21, 22, 24, 25],
+            '程序執行': [3, 10, 11, 13, 16, 20, 23],
+            '解題思考': [6, 12, 14, 17, 19]
+          }
         };
-        const defaultDimMapGrade6 = {
-          '數與計算': [1, 3, 5, 7, 10, 11, 12, 13, 21, 23],
-          '量與實測': [4, 14, 16, 20, 25],
-          '空間與形狀': [8, 15, 18, 19, 22, 24],
-          '資料與不確定性': [9],
-          '關係': [2, 6, 17],
-          '概念理解': [1, 2, 4, 5, 7, 8, 9, 15, 18, 21, 22, 24, 25],
-          '程序執行': [3, 10, 11, 13, 16, 20, 23],
-          '解題思考': [6, 12, 14, 17, 19]
-        };
-        const map = (String(grade) === '6') ? defaultDimMapGrade6 : defaultDimMapGrade5;
+        const map = defaultDimMaps[String(grade)] || defaultDimMaps['5'];
         if (map[dimName]) {
           map[dimName].forEach(q => qNums.add(q));
         }
@@ -29189,14 +29307,76 @@ function loadDemoClass50A() {
       weakBox.innerHTML = '';
 
       const isPersonal = (currentClassData.mode === 'personal_sheets' && currentClassData.question_rates);
+      const isSummary = (currentClassData.mode === 'summary_sheet');
+      const cRates = (CITY_DATA['115'] && CITY_DATA['115'][currentGrade]) ? CITY_DATA['115'][currentGrade] : {};
+
+      if (isSummary) {
+        // 臺南市總表模式：絕不混用示範檔數據，改顯示該試卷年級「全市最高 / 最低通過率」題型
+        const cityList = [];
+        for (let q = 1; q <= 25; q++) {
+          const r = cRates[String(q)];
+          if (r !== undefined) {
+            cityList.push({ q: q, cRate: Number(r) });
+          }
+        }
+        cityList.sort((a, b) => b.cRate - a.cRate);
+        const topEasy = cityList.slice(0, 3);
+        const topHard = [...cityList].reverse().slice(0, 3);
+
+        topEasy.forEach(item => {
+          const div = document.createElement('div');
+          div.className = 'p-3 rounded-xl bg-emerald-950/40 border border-emerald-500/30 text-xs cursor-pointer hover:bg-emerald-900/40 transition';
+          div.onclick = () => showQuestionDetail(currentGrade, item.q, null, item.cRate);
+          const summary = (QUESTION_SUMMARY_115[currentGrade] && QUESTION_SUMMARY_115[currentGrade][String(item.q)]) || '核心概念診斷';
+          div.innerHTML = `
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <div class="font-bold text-emerald-300 flex items-center gap-1.5 flex-wrap">
+                  <span>🌟 第 ${item.q} 題</span>
+                  <span class="text-[10px] px-1.5 py-0.2 rounded font-mono bg-slate-800 text-slate-300 border border-white/10">總表模式</span>
+                </div>
+                <div class="text-slate-300 text-[11px] mt-1 truncate">🎯 ${summary}</div>
+              </div>
+              <div class="text-right shrink-0">
+                <div class="text-xs font-mono font-bold text-emerald-300">全市 ${item.cRate.toFixed(1)}%</div>
+                <div class="text-[10px] text-slate-400 mt-0.5">高通過率題</div>
+              </div>
+            </div>
+          `;
+          advBox.appendChild(div);
+        });
+
+        topHard.forEach(item => {
+          const div = document.createElement('div');
+          div.className = 'p-3 rounded-xl bg-rose-950/40 border border-rose-500/30 text-xs cursor-pointer hover:bg-rose-900/40 transition';
+          div.onclick = () => showQuestionDetail(currentGrade, item.q, null, item.cRate);
+          const summary = (QUESTION_SUMMARY_115[currentGrade] && QUESTION_SUMMARY_115[currentGrade][String(item.q)]) || '核心迷思陷阱';
+          div.innerHTML = `
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <div class="font-bold text-rose-300 flex items-center gap-1.5 flex-wrap">
+                  <span>⚠️ 第 ${item.q} 題</span>
+                  <span class="text-[10px] px-1.5 py-0.2 rounded font-mono bg-slate-800 text-slate-300 border border-white/10">總表模式</span>
+                </div>
+                <div class="text-slate-300 text-[11px] mt-1 truncate">🎯 ${summary}</div>
+              </div>
+              <div class="text-right shrink-0">
+                <div class="text-xs font-mono font-bold text-rose-300">全市 ${item.cRate.toFixed(1)}%</div>
+                <div class="text-[10px] text-slate-400 mt-0.5">全市魔王題</div>
+              </div>
+            </div>
+          `;
+          weakBox.appendChild(div);
+        });
+        return;
+      }
+
       const qRates = isPersonal ? {} : DEMO_SCHOOL_Q_RATES;
       if (isPersonal) {
         for (const [q, v] of Object.entries(currentClassData.question_rates)) {
           qRates[q] = v.rate;
         }
       }
-
-      const cRates = (CITY_DATA['115'] && CITY_DATA['115'][currentGrade]) ? CITY_DATA['115'][currentGrade] : {};
 
       const diffList = [];
       for (const q in qRates) {
@@ -29249,7 +29429,7 @@ function loadDemoClass50A() {
         div.className = 'p-3 rounded-xl bg-rose-950/40 border border-rose-500/30 text-xs cursor-pointer hover:bg-rose-900/40 transition';
         div.onclick = () => showQuestionDetail(currentGrade, item.q, item.sRate, item.cRate);
 
-        const summary = (QUESTION_SUMMARY_115[currentGrade] && QUESTION_SUMMARY_115[currentGrade][String(item.q)]) || '核心概念診斷';
+        const summary = (QUESTION_SUMMARY_115[currentGrade] && QUESTION_SUMMARY_115[currentGrade][String(item.q)]) || '核心迷思陷阱';
         div.innerHTML = `
           <div class="flex items-start justify-between gap-2">
             <div>
@@ -29282,15 +29462,33 @@ function loadDemoClass50A() {
       grid.innerHTML = '';
 
       const isPersonal = (currentClassData.mode === 'personal_sheets' && currentClassData.question_rates);
+      const isSummary = (currentClassData.mode === 'summary_sheet');
       const qRates = isPersonal ? currentClassData.question_rates : null;
       const cRates = (CITY_DATA['115'] && CITY_DATA['115'][currentGrade]) ? CITY_DATA['115'][currentGrade] : {};
 
       for (let q = 1; q <= 25; q++) {
         const qData = qRates ? qRates[String(q)] : null;
-        const rawPassRate = qData ? qData.rate : (DEMO_SCHOOL_Q_RATES[String(q)] || 50);
-        const passRate = Number(rawPassRate).toFixed(1);
         const rawCityRate = cRates[String(q)] !== undefined ? cRates[String(q)] : 50;
         const cityRate = Number(rawCityRate).toFixed(1);
+
+        if (isSummary) {
+          const cr = parseFloat(cityRate);
+          const colorCls = cr >= 60
+            ? 'bg-emerald-950/40 border-emerald-500/40 hover:bg-emerald-900/60 text-emerald-300'
+            : (cr < 50 ? 'bg-rose-950/40 border-rose-500/40 hover:bg-rose-900/60 text-rose-300' : 'bg-amber-950/40 border-amber-500/40 hover:bg-amber-900/60 text-amber-300');
+          const btn = document.createElement('button');
+          btn.onclick = () => showQuestionDetail(currentGrade, q, null, cityRate, []);
+          btn.className = `p-2 rounded-lg text-center transition border ${colorCls}`;
+          btn.innerHTML = `
+            <div class="text-[10px] text-slate-400 font-mono">Q${q}</div>
+            <div class="text-xs font-black font-mono mt-0.5">${cityRate}%</div>
+          `;
+          grid.appendChild(btn);
+          continue;
+        }
+
+        const rawPassRate = qData ? qData.rate : (DEMO_SCHOOL_Q_RATES[String(q)] || 50);
+        const passRate = Number(rawPassRate).toFixed(1);
         const isBetter = parseFloat(passRate) >= parseFloat(cityRate);
 
         const btn = document.createElement('button');
@@ -29324,7 +29522,7 @@ function loadDemoClass50A() {
       const list = [];
       for (let q = 1; q <= 25; q++) {
         const qData = qRates ? qRates[String(q)] : null;
-        const passRate = qData ? qData.rate : (DEMO_SCHOOL_Q_RATES[String(q)] || 50);
+        const passRate = (currentClassData.mode === 'summary_sheet') ? null : (qData ? qData.rate : (DEMO_SCHOOL_Q_RATES[String(q)] || 50));
         const cityRate = cRates[String(q)] !== undefined ? cRates[String(q)] : 50;
         list.push({
           year: '115',
@@ -29383,7 +29581,9 @@ function loadDemoClass50A() {
         const scopeLabel = (currentClassData && currentClassData.isMultiClass) ? '全年級' : '本班';
         titleEl.innerText = `${item.year}年 · ${item.grade}年級 第 ${item.q} 題`;
         badgeEl.classList.remove('hidden');
-        badgeEl.innerText = `${scopeLabel}通過率 ${Number(item.sRate).toFixed(1)}% vs. 全市 ${Number(item.cRate).toFixed(1)}%`;
+        badgeEl.innerText = (currentClassData.mode === 'summary_sheet' || item.sRate === null || item.sRate === undefined)
+          ? `全市平均通過率 ${Number(item.cRate).toFixed(1)}%（總表模式）`
+          : `${scopeLabel}通過率 ${Number(item.sRate).toFixed(1)}% vs. 全市 ${Number(item.cRate).toFixed(1)}%`;
         selectBtn.classList.add('hidden');
 
         const summary = (QUESTION_SUMMARY_115[item.grade] && QUESTION_SUMMARY_115[item.grade][String(item.q)]) || '核心概念診斷';
@@ -29511,9 +29711,13 @@ function loadDemoClass50A() {
       modal.classList.remove('hidden');
 
       const qPad = String(qNum).padStart(2, '0');
-      const sRateFormatted = Number(sRate).toFixed(1);
       const cRateFormatted = Number(cRate).toFixed(1);
-      document.getElementById('modalQuestionTitle').innerText = `${grade}年級 · 第 ${qNum} 題 試題分析 (${currentClassData.isMultiClass ? '全年級' : '本班'}通過率: ${sRateFormatted}% vs. 市平均: ${cRateFormatted}%)`;
+      if (sRate === null || sRate === undefined || currentClassData.mode === 'summary_sheet') {
+        document.getElementById('modalQuestionTitle').innerText = `${grade}年級 · 第 ${qNum} 題 試題分析 (全市平均通過率: ${cRateFormatted}%｜總表模式無單班明細)`;
+      } else {
+        const sRateFormatted = Number(sRate).toFixed(1);
+        document.getElementById('modalQuestionTitle').innerText = `${grade}年級 · 第 ${qNum} 題 試題分析 (${currentClassData.isMultiClass ? '全年級' : '本班'}通過率: ${sRateFormatted}% vs. 市平均: ${cRateFormatted}%)`;
+      }
       const modalImg = document.getElementById('modalQuestionImg');
       const imgWrap = modalImg.parentElement;
       const oldFallback = imgWrap.querySelector('.img-fallback-msg');
@@ -29682,9 +29886,7 @@ function loadDemoClass50A() {
             <button onclick="openPersonalPrescriptionModal('${sId}')" class="px-2.5 py-1 rounded bg-sky-950 hover:bg-sky-900 border border-sky-400/30 text-sky-300 text-[11px] font-bold transition">
               🔍 個人處方
             </button>
-            <button onclick="printPersonalWrongPaper('${sId}')" class="px-2.5 py-1 rounded bg-emerald-950 hover:bg-emerald-900 border border-emerald-400/30 text-emerald-300 text-[11px] font-bold transition">
-              🖨️ 錯題卷
-            </button>
+            ${currentClassData.mode === 'summary_sheet' ? '' : `<button onclick="printPersonalWrongPaper('${sId}')" class="px-2.5 py-1 rounded bg-emerald-950 hover:bg-emerald-900 border border-emerald-400/30 text-emerald-300 text-[11px] font-bold transition">🖨️ 錯題卷</button>`}
           </td>
         `;
         tbody.appendChild(tr);
@@ -29801,9 +30003,16 @@ function loadDemoClass50A() {
       const wrongList = student.wrong_qs || [];
       document.getElementById('prescriptionWrongCountBadge').innerText = `共答錯 ${wrongList.length} 題`;
 
-      if (wrongList.length === 0) {
+const printBtnEl = document.getElementById('printPersonalWrongBtn');
+      if (currentClassData.mode === 'summary_sheet') {
+        document.getElementById('prescriptionWrongCountBadge').innerText = '總表模式無單題明細';
+        wrongContainer.innerHTML = '<span class="text-xs text-amber-300/90 leading-relaxed">📌 臺南市系統總表僅提供「評量向度」與「認知層次」統計，未附各題對錯題號。請依上方長條圖進行弱項向度指導；若需印出個人錯題訂正卷，請匯入全國系統「個人成績 (.Xlsx)」。</span>';
+        if (printBtnEl) printBtnEl.classList.add('hidden');
+      } else if (wrongList.length === 0) {
+        if (printBtnEl) printBtnEl.classList.remove('hidden');
         wrongContainer.innerHTML = '<span class="text-xs text-emerald-400">太棒了！本次測驗全數答對無錯題。</span>';
       } else {
+        if (printBtnEl) printBtnEl.classList.remove('hidden');
         wrongList.forEach(qNum => {
           const btn = document.createElement('button');
           btn.className = 'px-2.5 py-1 rounded bg-rose-950 border border-rose-500/40 text-rose-300 text-xs font-mono font-bold hover:bg-rose-900 transition';
@@ -29833,13 +30042,17 @@ function loadDemoClass50A() {
 
     function printCurrentStudentWrongPaper() {
       if (currentSelectedStudentForPrint) {
-        printPersonalWrongPaper(currentSelectedStudentForPrint.seat);
+        printPersonalWrongPaper(currentSelectedStudentForPrint.uid || currentSelectedStudentForPrint.seat);
       }
     }
 
     // ================= 殺手級列印：產生該生專屬 A4 錯題補救練習卷 =================
     function printPersonalWrongPaper(targetId) {
       const student = currentClassData.students.find(s => (s.uid && s.uid === String(targetId)) || String(s.seat) === String(targetId));
+      if (currentClassData.mode === 'summary_sheet') {
+        alert('📌 您目前匯入的是「臺南市系統班級總表」，檔案僅含各向度分數統計、未包含 Q1～Q25 單題作答明細，因此無法產出個人專屬錯題卷。\n\n若需為個別學生列印錯題補救卷，請至「全國學力檢測系統」下載個人成績檔 (.Xlsx) 匯入即可使用！');
+        return;
+      }
       if (!student) {
         alert('找不到該學生資料！');
         return;
@@ -29956,7 +30169,7 @@ function loadDemoClass50A() {
                   <div class="q-ans-box">【訂正作答】：( &nbsp;&nbsp;&nbsp;&nbsp; )</div>
                 </div>
                 <div class="q-img-wrap">
-                  <img src="${imgPath}" alt="第 ${qNum} 題" class="q-img" onerror="this.onerror=null; this.src='https://ejanewu-gif.github.io/mathclass/question_images/g${gradeStr}_q${qPad}.png';">
+                  <img src="${imgPath}" alt="第 ${qNum} 題" class="q-img" onerror="this.onerror=null; this.src='https://ejanewu-gif.github.io/mathclass/question_images/g${q.grade || gradeStr}_q${qPad}.png';">
                 </div>
                 <div class="scratch-area">
                   ✏️ 我的訂正思考與計算過程（找出先前算錯的原因）：
@@ -29975,8 +30188,40 @@ function loadDemoClass50A() {
     }
 
     // ================= STEP 3: 單元防雷題庫與選題 =================
+    
+    // Step 3 獨立教學年級切換（解決五下施測 ➔ 現已升六年級之備課進度跨年級問題）
+    function switchStep3Grade(g) {
+      step3Grade = String(g);
+      initStep3Units();
+    }
+
+    function updateStep3GradeUI() {
+      ['3', '4', '5', '6'].forEach(g => {
+        const btn = document.getElementById('step3GradeBtn_' + g);
+        if (!btn) return;
+        if (g === String(step3Grade)) {
+          btn.className = 'px-2.5 py-1 text-xs font-bold rounded-md bg-emerald-500 text-slate-950 shadow transition';
+        } else {
+          btn.className = 'px-2.5 py-1 text-xs font-bold rounded-md text-slate-300 hover:text-white transition';
+        }
+      });
+
+      const hintEl = document.getElementById('step3GradeHint');
+      if (hintEl) {
+        if (String(step3Grade) !== String(currentGrade)) {
+          hintEl.innerText = `💡 目前以【${currentGrade}年級學檢結果】銜接備課【${step3Grade}年級進度】`;
+        } else if (['3', '4', '5'].includes(String(currentGrade))) {
+          hintEl.innerText = `💡 學生已升級？可直接點「${parseInt(currentGrade) + 1}年級」備課`;
+        } else {
+          hintEl.innerText = '';
+        }
+      }
+    }
+
     function initStep3Units() {
-      const grade = currentGrade || '6';
+      if (!step3Grade) step3Grade = currentGrade || '6';
+      updateStep3GradeUI();
+      const grade = step3Grade || currentGrade || '6';
       const container = document.getElementById('unitButtonsContainer');
       container.innerHTML = '';
 
@@ -30056,7 +30301,7 @@ function loadDemoClass50A() {
 
           <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
             ${pastList.map(q => {
-              const qKey = `${q.year}_${currentGrade}_${q.q}`;
+              const qKey = `${q.year}_${step3Grade}_${q.q}`;
               const isChecked = SELECTED_EXAM_QUESTIONS.has(qKey);
               return `
                 <div class="q-card p-3 rounded-xl bg-black/50 border ${isChecked ? 'border-amber-400 bg-amber-950/20' : 'border-white/10'} hover:border-amber-400/60 transition flex flex-col justify-between space-y-2">
@@ -30065,14 +30310,14 @@ function loadDemoClass50A() {
                       ${q.year}年 題${q.q}
                     </span>
                     <label class="flex items-center gap-1.5 cursor-pointer text-[11px] text-slate-300">
-                      <input type="checkbox" id="chk_${qKey}" ${isChecked ? 'checked' : ''} onchange="toggleQuestionSelect('${q.year}', '${currentGrade}', ${q.q}, ${q.rate || 50})" class="rounded accent-amber-400">
+                      <input type="checkbox" id="chk_${qKey}" ${isChecked ? 'checked' : ''} onchange="toggleQuestionSelect('${q.year}', '${step3Grade}', ${q.q}, ${q.rate || 50})" class="rounded accent-amber-400">
                       <span>納入考卷</span>
                     </label>
                   </div>
 
-                  <div class="relative group bg-white/95 p-2 rounded-lg flex items-center justify-center min-h-[140px] cursor-zoom-in border border-transparent hover:border-amber-400 transition" title="點擊放大檢視題目大圖" onclick="openZoomFromStep3('${q.year}', '${currentGrade}', ${q.q}, ${q.rate || 50})">
-                    <img src="${getBakedOrRemoteImgSrc(currentGrade, q.q, q.year)}" 
-                         onerror="this.onerror=null; this.src='https://ejanewu-gif.github.io/mathclass/question_images/g${currentGrade}_q${String(q.q).padStart(2,'0')}.png';" 
+                  <div class="relative group bg-white/95 p-2 rounded-lg flex items-center justify-center min-h-[140px] cursor-zoom-in border border-transparent hover:border-amber-400 transition" title="點擊放大檢視題目大圖" onclick="openZoomFromStep3('${q.year}', '${step3Grade}', ${q.q}, ${q.rate || 50})">
+                    <img src="${getBakedOrRemoteImgSrc(step3Grade, q.q, q.year)}" 
+                         onerror="this.onerror=null; this.src='https://ejanewu-gif.github.io/mathclass/question_images/g${step3Grade}_q${String(q.q).padStart(2,'0')}.png';" 
                          alt="題目截圖" class="max-h-36 rounded object-contain">
                     <span class="absolute bottom-1.5 right-1.5 px-2 py-0.5 rounded bg-slate-900/85 group-hover:bg-amber-500 group-hover:text-slate-950 text-amber-300 text-[10px] font-black border border-amber-400/40 shadow transition pointer-events-none">
                       🔍 放大
@@ -30112,9 +30357,9 @@ function loadDemoClass50A() {
     function selectAllUnitQuestions(select) {
       if (!currentSelectedUnitObj || !currentSelectedUnitObj.past_q) return;
       currentSelectedUnitObj.past_q.forEach(q => {
-        const qKey = `${q.year}_${currentGrade}_${q.q}`;
+        const qKey = `${q.year}_${step3Grade}_${q.q}`;
         if (select) {
-          SELECTED_EXAM_QUESTIONS.set(qKey, { year: q.year, grade: currentGrade, q: q.q, rate: q.rate || 50 });
+          SELECTED_EXAM_QUESTIONS.set(qKey, { year: q.year, grade: step3Grade, q: q.q, rate: q.rate || 50 });
         } else {
           SELECTED_EXAM_QUESTIONS.delete(qKey);
         }
@@ -30206,7 +30451,7 @@ function loadDemoClass50A() {
     // Step 3 下載可編輯 Word 學生練習卷 (.doc MHTML 橫向 A4 · 實體 Word 16.0 實測零溢位安全邊界版)
     async function downloadStudentPaperWord() {
       const schoolName = (currentClassData && currentClassData.schoolName) ? currentClassData.schoolName : (currentSchool || '國小');
-      const gradeStr = currentGrade || '6';
+      const gradeStr = step3Grade || currentGrade || '6';
       const publisher = currentPublisher || '康軒';
       const unitNum = currentSelectedUnitObj ? currentSelectedUnitObj.num : '1';
       const unitName = currentSelectedUnitObj ? currentSelectedUnitObj.name : '單元進度';
@@ -30239,7 +30484,7 @@ function loadDemoClass50A() {
           const globalIdx = idx + 1;
           if (btn) btn.innerHTML = `<span>⏳ 封裝試題 (${globalIdx}/${allQuestions.length})...</span>`;
 
-          const imgData = await loadQuestionImageForWord(gradeStr, q.q, q.year, 435, 160);
+          const imgData = await loadQuestionImageForWord(q.grade || gradeStr, q.q, q.year, 435, 160);
           let imgHtml = '';
           if (imgData) {
             const loc = `http://mathclass.local/q_${globalIdx}.png`;
@@ -30459,7 +30704,7 @@ function loadDemoClass50A() {
 
     function printStudentPaper() {
       const schoolName = (currentClassData && currentClassData.schoolName) ? currentClassData.schoolName : (currentSchool || '國小');
-      const gradeStr = currentGrade || '6';
+      const gradeStr = step3Grade || currentGrade || '6';
       const publisher = currentPublisher || '康軒';
       const unitNum = currentSelectedUnitObj ? currentSelectedUnitObj.num : '1';
       const unitName = currentSelectedUnitObj ? currentSelectedUnitObj.name : '單元進度';
@@ -30548,7 +30793,8 @@ function loadDemoClass50A() {
           ${pageQuestions.map((q, qSubIdx) => {
             const globalIdx = pageIdx * pageSize + qSubIdx + 1;
             const qPad = String(q.q).padStart(2, '0');
-            const imgPath = getBakedOrRemoteImgSrc(gradeStr, q.q, q.year);
+            const qG = q.grade || gradeStr;
+            const imgPath = getBakedOrRemoteImgSrc(qG, q.q, q.year);
             return `
               <div class="q-card">
                 <div class="q-card-header">
@@ -30588,7 +30834,7 @@ function loadDemoClass50A() {
 
       const questions = Array.from(SELECTED_EXAM_QUESTIONS.values());
       const schoolName = (currentClassData && currentClassData.schoolName) ? currentClassData.schoolName : (currentSchool || '國小');
-      const gradeStr = currentGrade || '6';
+      const gradeStr = step3Grade || currentGrade || '6';
       const unitTitle = currentSelectedUnitObj ? `單元 ${currentSelectedUnitObj.num} · ${currentSelectedUnitObj.name}` : '精選單元';
 
       let printHtml = `
@@ -30647,10 +30893,11 @@ function loadDemoClass50A() {
   <div class="questions-container">
     ${questions.map((q, idx) => {
       const qPad = String(q.q).padStart(2, '0');
-      const imgPath = getBakedOrRemoteImgSrc(gradeStr, q.q, q.year);
+      const qG = q.grade || gradeStr;
+            const imgPath = getBakedOrRemoteImgSrc(qG, q.q, q.year);
       
       // 從官方資料庫提取真實題目分析
-      const detail = (PAST_EXAM_ANALYSIS_DB[gradeStr] && PAST_EXAM_ANALYSIS_DB[gradeStr][q.year]) ? PAST_EXAM_ANALYSIS_DB[gradeStr][q.year][String(q.q)] : null;
+      const detail = (PAST_EXAM_ANALYSIS_DB[q.grade || gradeStr] && PAST_EXAM_ANALYSIS_DB[q.grade || gradeStr][q.year]) ? PAST_EXAM_ANALYSIS_DB[q.grade || gradeStr][q.year][String(q.q)] : null;
       
       const ans = detail ? detail.ans : '參見答案卡';
       const rate = detail ? detail.rate : q.rate;
@@ -31073,9 +31320,7 @@ function loadDemoClass50A() {
             <button onclick="closeTierRosterModal(); openPersonalPrescriptionModal('${s.uid || s.seat}')" class="px-2.5 py-1 rounded bg-sky-950 hover:bg-sky-900 border border-sky-400/30 text-sky-300 text-xs font-bold transition">
               🔍 個人處方
             </button>
-            <button onclick="closeTierRosterModal(); printPersonalWrongPaper('${s.uid || s.seat}')" class="px-2.5 py-1 rounded bg-emerald-950 hover:bg-emerald-900 border border-emerald-400/30 text-emerald-300 text-xs font-bold transition">
-              🖨️ 錯題卷
-            </button>
+            ${currentClassData.mode === 'summary_sheet' ? '' : `<button onclick="closeTierRosterModal(); printPersonalWrongPaper('${s.uid || s.seat}')" class="px-2.5 py-1 rounded bg-emerald-950 hover:bg-emerald-900 border border-emerald-400/30 text-emerald-300 text-xs font-bold transition">🖨️ 錯題卷</button>`}
           </div>
         `;
         list.appendChild(div);
