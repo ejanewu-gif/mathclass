@@ -422,8 +422,11 @@
           <button onclick="closeQuestionModal()" class="text-slate-400 hover:text-white text-lg font-bold">✕</button>
         </div>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-5 mt-4">
-          <div class="bg-black/60 p-3 rounded-xl border border-white/10 flex items-center justify-center min-h-[220px]">
+          <div onclick="openZoomFromStep2()" title="點擊放大檢視題目大圖" class="relative group bg-white/95 p-3 rounded-xl border-2 border-white/20 hover:border-amber-400 flex items-center justify-center min-h-[220px] cursor-zoom-in transition shadow-inner">
             <img id="modalQuestionImg" src="" alt="試題截圖" class="max-h-80 max-w-full rounded object-contain">
+            <span class="absolute bottom-2.5 right-2.5 px-2.5 py-1 rounded-lg bg-slate-900/85 group-hover:bg-amber-500 group-hover:text-slate-950 text-amber-300 text-[11px] font-black border border-amber-400/50 shadow transition flex items-center gap-1 pointer-events-none">
+              <span>🔍</span><span>點擊放大給全體看</span>
+            </span>
           </div>
           <div class="space-y-3 text-xs">
             <div class="p-3 rounded-lg bg-emerald-950/40 border border-emerald-500/30">
@@ -601,6 +604,66 @@
   </main>
 
   <!-- GLOBAL MODALS (全域浮層彈跳視窗，不受任何 Tab 父層隱藏影響) -->
+  <!-- QUESTION ZOOM LIGHTBOX MODAL (Step 2 & Step 3 共用全螢幕試題大圖投影燈箱) -->
+  <div id="questionZoomModal" class="hidden fixed inset-0 z-[70] flex flex-col items-center justify-center p-2 sm:p-5 bg-black/90 backdrop-blur-md" onclick="handleZoomBackdropClick(event)">
+    <div class="w-full max-w-6xl flex flex-col max-h-[95vh] rounded-2xl border border-amber-400/50 bg-[#0f1914] shadow-2xl overflow-hidden cursor-default" onclick="event.stopPropagation()">
+      <!-- 頂部控制與資訊列 -->
+      <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-3 bg-[#16241d] border-b border-white/10 shrink-0">
+        <div class="flex items-center gap-2.5 flex-wrap">
+          <span class="px-2.5 py-0.5 rounded-full bg-amber-400/20 border border-amber-400/40 text-amber-300 text-xs font-black">
+            🔍 大圖投影檢視
+          </span>
+          <h3 id="zoomModalTitle" class="text-sm sm:text-base font-black text-white">
+            試題大圖檢視
+          </h3>
+          <span id="zoomModalBadge" class="text-xs font-mono px-2 py-0.5 rounded bg-black/40 text-emerald-300 border border-white/10 hidden">
+          </span>
+        </div>
+
+        <div class="flex items-center gap-2 flex-wrap">
+          <!-- Step 3 專屬：大圖中直接一鍵納入/移出考卷 -->
+          <button id="zoomSelectBtn" onclick="toggleSelectFromZoom()" class="hidden px-3 py-1.5 rounded-lg text-xs font-black border transition flex items-center gap-1.5">
+            <span>☐ 納入考卷</span>
+          </button>
+
+          <!-- 縮放切換 -->
+          <button id="zoomScaleBtn" onclick="toggleZoomScale()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 text-xs font-bold border border-sky-400/30 transition flex items-center gap-1" title="切換圖片放大倍率">
+            <span>🔎 切換特寫放大 (140%)</span>
+          </button>
+
+          <!-- 上一題 / 下一題 -->
+          <div class="inline-flex rounded-lg overflow-hidden border border-white/15">
+            <button id="zoomPrevBtn" onclick="navigateZoomQuestion(-1)" class="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 border-r border-white/15 disabled:opacity-30 transition" title="上一題 (鍵盤 ←)">
+              ◀ 上一題
+            </button>
+            <button id="zoomNextBtn" onclick="navigateZoomQuestion(1)" class="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 disabled:opacity-30 transition" title="下一題 (鍵盤 →)">
+              下一題 ▶
+            </button>
+          </div>
+
+          <button onclick="closeQuestionZoomModal()" class="px-2.5 py-1.5 rounded-lg bg-rose-950/80 hover:bg-rose-900 text-rose-200 text-xs font-black border border-rose-500/40 transition" title="關閉 (鍵盤 ESC)">
+            ✕ 關閉
+          </button>
+        </div>
+      </div>
+
+      <!-- 中央潔白高清圖片展示區 (高對比護眼白底，方便大螢幕/單槍投影) -->
+      <div id="zoomImgScrollArea" class="flex-1 overflow-auto p-4 sm:p-6 bg-[#111b16] flex items-center justify-center min-h-[300px]">
+        <div id="zoomPaperFrame" class="bg-white rounded-xl p-3 sm:p-5 shadow-2xl border-2 border-slate-200 flex items-center justify-center transition-all duration-200">
+          <img id="zoomModalImg" src="" alt="試題放大預覽" onclick="toggleZoomScale()" class="max-h-[72vh] max-w-full w-auto h-auto object-contain cursor-zoom-in select-none" />
+        </div>
+      </div>
+
+      <!-- 底部核心提示摘要 (Step 2/3 共用) -->
+      <div id="zoomModalFooter" class="px-4 py-2.5 bg-[#0b120e] border-t border-white/10 text-xs text-slate-300 flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <div id="zoomFooterDesc" class="truncate max-w-3xl text-amber-200/90">
+          提示：可按鍵盤 ← / → 快速切換題目，按 ESC 或點擊背景關閉。
+        </div>
+        <span class="text-[11px] text-slate-500 font-mono hidden sm:inline">快捷鍵：← 上一題 ｜ → 下一題 ｜ 點圖放大/還原 ｜ ESC 關閉</span>
+      </div>
+    </div>
+  </div>
+
 <!-- TIER ROSTER MODAL (頂標/待扶助 梯隊學生名單彈跳盒) -->
   <div id="tierRosterModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-md cursor-pointer" onclick="handleTierModalBackdropClick(event)">
     <div class="wood-board max-w-xl w-full p-5 sm:p-6 chalk-dashed bg-slate-900/95 border-amber-400/60 shadow-2xl max-h-[85vh] overflow-y-auto space-y-4 cursor-default" onclick="event.stopPropagation()">
@@ -29243,7 +29306,207 @@ function loadDemoClass50A() {
     }
 
     // 題目彈跳卡片 (支援展開答錯學生名單)
+    
+    // ==================== 全螢幕試題放大投影燈箱引擎 (Step 2 & Step 3 共用) ====================
+    let zoomState = {
+      source: 'step2', // 'step2' | 'step3'
+      list: [],        // 當前可供左右切換的題目陣列
+      index: 0,
+      isZoomed140: false
+    };
+
+    function openZoomFromStep2() {
+      const ctx = currentStep2ZoomContext || { grade: currentGrade, qNum: 1, sRate: 50, cRate: 50 };
+      const isPersonal = (currentClassData && currentClassData.mode === 'personal_sheets' && currentClassData.question_rates);
+      const qRates = isPersonal ? currentClassData.question_rates : null;
+      const cRates = (CITY_DATA['115'] && CITY_DATA['115'][ctx.grade]) ? CITY_DATA['115'][ctx.grade] : {};
+
+      const list = [];
+      for (let q = 1; q <= 25; q++) {
+        const qData = qRates ? qRates[String(q)] : null;
+        const passRate = qData ? qData.rate : (DEMO_SCHOOL_Q_RATES[String(q)] || 50);
+        const cityRate = cRates[String(q)] !== undefined ? cRates[String(q)] : 50;
+        list.push({
+          year: '115',
+          grade: String(ctx.grade),
+          q: q,
+          sRate: passRate,
+          cRate: cityRate,
+          wrongStudents: qData ? qData.wrong_students : []
+        });
+      }
+      const startIdx = Math.max(0, Math.min(24, (parseInt(ctx.qNum) || 1) - 1));
+      zoomState = { source: 'step2', list: list, index: startIdx, isZoomed140: false };
+      renderZoomModal();
+    }
+
+    function openZoomFromStep3(year, grade, qNum, rate) {
+      const pastList = (currentSelectedUnitObj && currentSelectedUnitObj.past_q) ? currentSelectedUnitObj.past_q : [];
+      const list = pastList.length > 0
+        ? pastList.map(item => ({ year: String(item.year), grade: String(grade), q: parseInt(item.q), rate: item.rate || 50 }))
+        : [{ year: String(year), grade: String(grade), q: parseInt(qNum), rate: rate || 50 }];
+
+      let idx = list.findIndex(item => item.year === String(year) && item.q === parseInt(qNum));
+      if (idx === -1) idx = 0;
+
+      zoomState = { source: 'step3', list: list, index: idx, isZoomed140: false };
+      renderZoomModal();
+    }
+
+    function renderZoomModal() {
+      const modal = document.getElementById('questionZoomModal');
+      if (!modal || !zoomState.list || zoomState.list.length === 0) return;
+
+      modal.classList.remove('hidden');
+      const item = zoomState.list[zoomState.index];
+      const qPad = String(item.q).padStart(2, '0');
+      const titleEl = document.getElementById('zoomModalTitle');
+      const badgeEl = document.getElementById('zoomModalBadge');
+      const selectBtn = document.getElementById('zoomSelectBtn');
+      const footerDesc = document.getElementById('zoomFooterDesc');
+      const imgEl = document.getElementById('zoomModalImg');
+
+      // 套用縮放狀態 (預設 Fit 72vh，切換後為 140% 特寫放大)
+      applyZoomScaleVisual();
+
+      // 圖片載入 (優先讀取離線烘焙或對應年份圖庫)
+      const resolvedSrc = getBakedOrRemoteImgSrc(item.grade, item.q, item.year);
+      imgEl.onerror = function() {
+        this.onerror = null;
+        if (!this.src.startsWith('data:')) {
+          this.src = `https://ejanewu-gif.github.io/mathclass/question_images/g${item.grade}_q${qPad}.png`;
+        }
+      };
+      imgEl.src = resolvedSrc;
+
+      if (zoomState.source === 'step2') {
+        const scopeLabel = (currentClassData && currentClassData.isMultiClass) ? '全年級' : '本班';
+        titleEl.innerText = `${item.year}年 · ${item.grade}年級 第 ${item.q} 題`;
+        badgeEl.classList.remove('hidden');
+        badgeEl.innerText = `${scopeLabel}通過率 ${Number(item.sRate).toFixed(1)}% vs. 全市 ${Number(item.cRate).toFixed(1)}%`;
+        selectBtn.classList.add('hidden');
+
+        const summary = (QUESTION_SUMMARY_115[item.grade] && QUESTION_SUMMARY_115[item.grade][String(item.q)]) || '核心概念診斷';
+        footerDesc.innerHTML = `<strong class="text-emerald-300">🎯 測驗焦點：</strong>${summary}`;
+
+        // 同步更新背景的 Step 2 試題分析卡片，讓關閉大圖時背景也在同一題
+        if (typeof showQuestionDetail === 'function') {
+          showQuestionDetail(item.grade, item.q, item.sRate, item.cRate, item.wrongStudents || []);
+        }
+      } else {
+        const unitLabel = currentSelectedUnitObj ? `單元 ${currentSelectedUnitObj.num} · ${currentSelectedUnitObj.name}` : '';
+        titleEl.innerText = `${item.year}年學檢 · ${item.grade}年級 第 ${item.q} 題`;
+        badgeEl.classList.remove('hidden');
+        badgeEl.innerText = `全市通過率 ${Number(item.rate).toFixed(1)}%`;
+        selectBtn.classList.remove('hidden');
+        updateZoomSelectButtonVisual(item);
+
+        footerDesc.innerHTML = `<strong class="text-sky-300">📚 所屬單元：</strong>${unitLabel}（共 ${zoomState.list.length} 題可左右切換）`;
+      }
+
+      const prevBtn = document.getElementById('zoomPrevBtn');
+      const nextBtn = document.getElementById('zoomNextBtn');
+      if (prevBtn) prevBtn.disabled = (zoomState.index <= 0);
+      if (nextBtn) nextBtn.disabled = (zoomState.index >= zoomState.list.length - 1);
+    }
+
+    function updateZoomSelectButtonVisual(item) {
+      const btn = document.getElementById('zoomSelectBtn');
+      if (!btn) return;
+      const qKey = `${item.year}_${item.grade}_${item.q}`;
+      const isChecked = SELECTED_EXAM_QUESTIONS.has(qKey);
+      if (isChecked) {
+        btn.className = 'px-3 py-1.5 rounded-lg text-xs font-black border border-emerald-400 bg-emerald-600 hover:bg-emerald-500 text-white transition flex items-center gap-1.5 shadow';
+        btn.innerHTML = '<span>✅ 已納入考卷 (點擊取消)</span>';
+      } else {
+        btn.className = 'px-3 py-1.5 rounded-lg text-xs font-black border border-amber-400/50 bg-amber-500/20 hover:bg-amber-500/40 text-amber-200 transition flex items-center gap-1.5';
+        btn.innerHTML = '<span>☐ 納入出題考卷</span>';
+      }
+    }
+
+    function toggleSelectFromZoom() {
+      if (zoomState.source !== 'step3' || !zoomState.list[zoomState.index]) return;
+      const item = zoomState.list[zoomState.index];
+      const qKey = `${item.year}_${item.grade}_${item.q}`;
+      toggleQuestionSelect(item.year, item.grade, item.q, item.rate || 50);
+
+      // 同步更新 Step 3 原卡片 checkbox 與外框
+      const chk = document.getElementById('chk_' + qKey);
+      if (chk) {
+        chk.checked = SELECTED_EXAM_QUESTIONS.has(qKey);
+        const card = chk.closest('.q-card');
+        if (card) {
+          if (chk.checked) {
+            card.classList.add('border-amber-400', 'bg-amber-950/20');
+            card.classList.remove('border-white/10');
+          } else {
+            card.classList.remove('border-amber-400', 'bg-amber-950/20');
+            card.classList.add('border-white/10');
+          }
+        }
+      }
+      updateZoomSelectButtonVisual(item);
+    }
+
+    function applyZoomScaleVisual() {
+      const imgEl = document.getElementById('zoomModalImg');
+      const btn = document.getElementById('zoomScaleBtn');
+      const scrollArea = document.getElementById('zoomImgScrollArea');
+      if (!imgEl || !btn) return;
+
+      if (zoomState.isZoomed140) {
+        imgEl.className = 'w-[90vw] max-w-[1150px] h-auto object-contain cursor-zoom-out select-none';
+        if (scrollArea) scrollArea.classList.replace('items-center', 'items-start');
+        btn.innerHTML = '<span>🔍 還原適合螢幕大小</span>';
+        btn.className = 'px-3 py-1.5 rounded-lg bg-amber-500 text-slate-950 text-xs font-black border border-amber-300 transition flex items-center gap-1 shadow';
+      } else {
+        imgEl.className = 'max-h-[72vh] max-w-full w-auto h-auto object-contain cursor-zoom-in select-none';
+        if (scrollArea) scrollArea.classList.replace('items-start', 'items-center');
+        btn.innerHTML = '<span>🔎 特寫放大 (看清字體/刻度)</span>';
+        btn.className = 'px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 text-xs font-bold border border-sky-400/30 transition flex items-center gap-1';
+      }
+    }
+
+    function toggleZoomScale() {
+      zoomState.isZoomed140 = !zoomState.isZoomed140;
+      applyZoomScaleVisual();
+    }
+
+    function navigateZoomQuestion(delta) {
+      const nextIdx = zoomState.index + delta;
+      if (nextIdx >= 0 && nextIdx < zoomState.list.length) {
+        zoomState.index = nextIdx;
+        renderZoomModal();
+      }
+    }
+
+    function closeQuestionZoomModal() {
+      const modal = document.getElementById('questionZoomModal');
+      if (modal) modal.classList.add('hidden');
+    }
+
+    function handleZoomBackdropClick(e) {
+      if (e.target && e.target.id === 'questionZoomModal') {
+        closeQuestionZoomModal();
+      }
+    }
+
+    // 鍵盤快捷鍵支援 (ESC 關閉、左右方向鍵切換題目)
+    document.addEventListener('keydown', (e) => {
+      const modal = document.getElementById('questionZoomModal');
+      if (!modal || modal.classList.contains('hidden')) return;
+      if (e.key === 'Escape') {
+        closeQuestionZoomModal();
+      } else if (e.key === 'ArrowLeft') {
+        navigateZoomQuestion(-1);
+      } else if (e.key === 'ArrowRight') {
+        navigateZoomQuestion(1);
+      }
+    });
+
+    let currentStep2ZoomContext = { grade: '3', qNum: 1, sRate: 50, cRate: 50 };
     function showQuestionDetail(grade, qNum, sRate, cRate, wrongStudents = []) {
+      currentStep2ZoomContext = { grade: String(grade), qNum: parseInt(qNum), sRate: sRate, cRate: cRate };
       const modal = document.getElementById('questionModal');
       modal.classList.remove('hidden');
 
@@ -29807,10 +30070,13 @@ function loadDemoClass50A() {
                     </label>
                   </div>
 
-                  <div class="bg-black/60 p-2 rounded-lg flex items-center justify-center min-h-[140px] cursor-pointer" onclick="toggleCheckboxDirectly('${qKey}', '${q.year}', '${currentGrade}', ${q.q}, ${q.rate || 50})">
-                    <img src="${ASSET_BASE_URL}question_images/${q.year}/${currentGrade}/q${String(q.q).padStart(2,'0')}.png" 
+                  <div class="relative group bg-white/95 p-2 rounded-lg flex items-center justify-center min-h-[140px] cursor-zoom-in border border-transparent hover:border-amber-400 transition" title="點擊放大檢視題目大圖" onclick="openZoomFromStep3('${q.year}', '${currentGrade}', ${q.q}, ${q.rate || 50})">
+                    <img src="${getBakedOrRemoteImgSrc(currentGrade, q.q, q.year)}" 
                          onerror="this.onerror=null; this.src='https://ejanewu-gif.github.io/mathclass/question_images/g${currentGrade}_q${String(q.q).padStart(2,'0')}.png';" 
                          alt="題目截圖" class="max-h-36 rounded object-contain">
+                    <span class="absolute bottom-1.5 right-1.5 px-2 py-0.5 rounded bg-slate-900/85 group-hover:bg-amber-500 group-hover:text-slate-950 text-amber-300 text-[10px] font-black border border-amber-400/40 shadow transition pointer-events-none">
+                      🔍 放大
+                    </span>
                   </div>
 
                   <div class="flex items-center justify-between pt-1 border-t border-white/5 text-[11px]">
