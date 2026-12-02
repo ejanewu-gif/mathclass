@@ -28309,19 +28309,7 @@ function loadDemoClass50A() {
           const sheetNames = workbook.SheetNames || [];
           if (sheetNames.length === 0) continue;
 
-          const personalSheets = sheetNames.filter(name => name.includes('成績') || name !== 'Worksheet');
-          let isPersonalMode = personalSheets.length > 1;
-          const firstSheet = workbook.Sheets[sheetNames[0]];
-          const firstRows = XLSX.utils.sheet_to_json(firstSheet, {header: 1});
-          if (!isPersonalMode && firstRows && firstRows.length > 0) {
-            for (let r = 0; r < Math.min(25, firstRows.length); r++) {
-              const rStr = JSON.stringify(firstRows[r] || '');
-              if (rStr.includes('所屬縣市') || rStr.includes('學生姓名') || rStr.includes('評量向度')) {
-                isPersonalMode = true;
-                break;
-              }
-            }
-          }
+          const isPersonalMode = isPersonalScorecardWorkbook(workbook);
 
           if (isPersonalMode) {
             const blocks = extractRawStudentBlocksFromWorkbook(workbook);
@@ -28352,6 +28340,80 @@ function loadDemoClass50A() {
       }
     }
 
+    
+    // 精準判別工作簿屬於「全國個人成績單」還是「臺南市系統班級總表」
+    function isPersonalScorecardWorkbook(workbook) {
+      const sheetNames = workbook.SheetNames || [];
+      if (sheetNames.length === 0) return false;
+      const firstSheet = workbook.Sheets[sheetNames[0]];
+      const firstRows = XLSX.utils.sheet_to_json(firstSheet, {header: 1});
+
+      // 1. 優先偵測臺南市總表特徵 (第一列含 年度/特殊生/總平均 且無 所屬縣市/學生姓名)
+      if (firstRows && firstRows.length >= 2) {
+        const row0Str = JSON.stringify(firstRows[0] || '');
+        if ((row0Str.includes('特殊生') || row0Str.includes('學校代碼')) && row0Str.includes('總平均')) {
+          return false;
+        }
+      }
+
+      // 2. 偵測全國系統個人成績特徵
+      const personalSheets = sheetNames.filter(name => name.includes('成績') || name !== 'Worksheet');
+      if (personalSheets.length > 1) return true;
+
+      if (firstRows && firstRows.length > 0) {
+        for (let r = 0; r < Math.min(25, firstRows.length); r++) {
+          const rStr = JSON.stringify(firstRows[r] || '');
+          if (rStr.includes('所屬縣市') || rStr.includes('學生姓名') || rStr.includes('評量向度')) {
+            return true;
+          }
+        }
+      }
+      return false;
+    }
+
+    function extractRawStudentBlocksFromWorkbook(workbook) {
+      const rawStudentBlocks = [];
+      if (!workbook || !workbook.SheetNames) return rawStudentBlocks;
+
+      workbook.SheetNames.forEach(sheetName => {
+        const sheet = workbook.Sheets[sheetName];
+        if (!sheet) return;
+        const rows = XLSX.utils.sheet_to_json(sheet, {header: 1});
+        if (!rows || rows.length < 5) return;
+
+        // 偵測是否為單一工作表垂直堆疊多位學生
+        const splitIndices = [];
+        for (let r = 0; r < rows.length; r++) {
+          const row = rows[r];
+          if (!row) continue;
+          const r0 = String(row[0] || '').trim();
+          const r1 = String(row[1] || '').trim();
+          if (r0 === '所屬縣市' || r0 === '學校名稱' || r1 === '所屬縣市' || r1 === '學校名稱') {
+            if (splitIndices.length === 0 || (r - splitIndices[splitIndices.length - 1] > 10)) {
+              splitIndices.push(r);
+            }
+          }
+        }
+
+        if (splitIndices.length > 1) {
+          for (let i = 0; i < splitIndices.length; i++) {
+            const start = splitIndices[i];
+            const end = (i + 1 < splitIndices.length) ? splitIndices[i + 1] : rows.length;
+            const block = rows.slice(start, end);
+            if (block.length >= 5) rawStudentBlocks.push(block);
+          }
+        } else {
+          // 單一工作表即為一位學生 (排除空白或總表 Worksheet)
+          const firstRowsStr = rows.slice(0, 5).map(r => (r||[]).join(',')).join(';');
+          if (firstRowsStr.includes('所屬縣市') || firstRowsStr.includes('學生姓名') || firstRowsStr.includes('學校名稱')) {
+            rawStudentBlocks.push(rows);
+          }
+        }
+      });
+      return rawStudentBlocks;
+    }
+
+    
     // 單一 Excel 處理器
     function processExcelFile(file) {
       const reader = new FileReader();
@@ -28366,22 +28428,7 @@ function loadDemoClass50A() {
             return;
           }
 
-          // 判斷是否為「個人成績模式」：
-          const personalSheets = sheetNames.filter(name => name.includes('成績') || name !== 'Worksheet');
-          let isPersonalMode = personalSheets.length > 1;
-
-          const firstSheet = workbook.Sheets[sheetNames[0]];
-          const firstRows = XLSX.utils.sheet_to_json(firstSheet, {header: 1});
-          
-          if (!isPersonalMode && firstRows && firstRows.length > 0) {
-            for (let r = 0; r < Math.min(25, firstRows.length); r++) {
-              const rStr = JSON.stringify(firstRows[r] || '');
-              if (rStr.includes('所屬縣市') || rStr.includes('學生姓名') || rStr.includes('評量向度')) {
-                isPersonalMode = true;
-                break;
-              }
-            }
-          }
+          const isPersonalMode = isPersonalScorecardWorkbook(workbook);
 
           if (isPersonalMode) {
             const blocks = extractRawStudentBlocksFromWorkbook(workbook);
