@@ -1,0 +1,571 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>安佃國小入校共備｜教師實作 3 步驟導引卡 × AI 提問小抄</title>
+  <style>
+    :root {
+      --bg-page: #f4f6f9;
+      --bg-card: #ffffff;
+      --ink-main: #1e293b;
+      --ink-muted: #475569;
+      --border-soft: #cbd5e1;
+      --accent-navy: #0f3d5e;
+      --accent-teal: #0d9488;
+      --accent-amber: #b45309;
+      --accent-sky: #0369a1;
+      --accent-indigo: #4338ca;
+      --tint-navy: #eff6ff;
+      --tint-teal: #f0fdfa;
+      --tint-amber: #fffbeb;
+      --tint-slate: #f8fafc;
+      --radius: 10px;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 1.25rem;
+      background-color: var(--bg-page);
+      color: var(--ink-main);
+      font-family: "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", system-ui, -apple-system, sans-serif;
+      font-size: 14px;
+      line-height: 1.5;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+
+    h1, h2, h3 {
+      margin: 0;
+      text-wrap: balance;
+    }
+
+    p, li {
+      margin: 0;
+      text-wrap: pretty;
+    }
+
+    /* Action Bar (Screen Only) */
+    .toolbar {
+      max-inline-size: 210mm;
+      margin-inline: auto;
+      margin-block-end: 0.9rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: safe center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      background: #0f172a;
+      color: #f8fafc;
+      padding: 0.7rem 1rem;
+      border-radius: var(--radius);
+    }
+
+    .toolbar-info {
+      font-size: 0.85rem;
+      color: #cbd5e1;
+    }
+
+    .toolbar-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+    }
+
+    .btn {
+      appearance: none;
+      border: 1px solid transparent;
+      border-radius: 7px;
+      padding: 0.45rem 0.9rem;
+      font-size: 0.85rem;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      transition: background-color 0.15s ease, transform 0.1s ease;
+    }
+
+    .btn:active {
+      transform: translateY(1px);
+    }
+
+    .btn-print {
+      background: #f59e0b;
+      color: #0f172a;
+    }
+
+    .btn-print:hover {
+      background: #fbbf24;
+    }
+
+    .btn-copy {
+      background: #e2e8f0;
+      color: #0f172a;
+      border-color: #cbd5e1;
+      padding: 0.25rem 0.6rem;
+      font-size: 0.75rem;
+    }
+
+    .btn-copy:hover {
+      background: #cbd5e1;
+    }
+
+    /* A4 Sheet Container */
+    .a4-sheet {
+      max-inline-size: 210mm;
+      margin-inline: auto;
+      background: var(--bg-card);
+      padding: 12mm 13mm;
+      border-radius: var(--radius);
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+      display: grid;
+      gap: 0.75rem;
+    }
+
+    /* Header */
+    .sheet-header {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 0.75rem;
+      align-items: center;
+      padding-block-end: 0.6rem;
+      border-block-end: 2.5px solid var(--accent-navy);
+    }
+
+    .badge-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+      margin-block-end: 0.25rem;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 0.15rem 0.5rem;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      background: var(--tint-navy);
+      color: var(--accent-navy);
+      border: 1px solid #bfdbfe;
+    }
+
+    .badge-teal {
+      background: var(--tint-teal);
+      color: var(--accent-teal);
+      border-color: #99f6e4;
+    }
+
+    .sheet-title {
+      font-size: 1.25rem;
+      font-weight: 900;
+      color: var(--accent-navy);
+      letter-spacing: 0.01em;
+    }
+
+    .sheet-subtitle {
+      font-size: 0.82rem;
+      color: var(--ink-muted);
+      margin-block-start: 0.15rem;
+    }
+
+    .padlet-box {
+      border: 1.5px dashed var(--accent-teal);
+      background: var(--tint-teal);
+      border-radius: 8px;
+      padding: 0.45rem 0.75rem;
+      text-align: center;
+      min-inline-size: 155px;
+    }
+
+    .padlet-box-label {
+      font-size: 0.72rem;
+      font-weight: 800;
+      color: var(--accent-teal);
+    }
+
+    .padlet-box-url {
+      font-size: 0.72rem;
+      color: var(--ink-main);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      word-break: break-all;
+      margin-block-start: 0.15rem;
+    }
+
+    /* Section Headings */
+    .sec-title {
+      font-size: 0.92rem;
+      font-weight: 800;
+      color: var(--accent-navy);
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      margin-block-end: 0.4rem;
+    }
+
+    /* 3-Step Grid with Subgrid Alignment */
+    .steps-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-rows: auto auto 1fr;
+      gap: 0.5rem 0.65rem;
+    }
+
+    .step-card {
+      grid-row: span 3;
+      display: grid;
+      grid-template-rows: auto auto 1fr;
+      grid-template-rows: subgrid;
+      border: 1px solid var(--border-soft);
+      border-radius: 8px;
+      padding: 0.6rem 0.7rem;
+      background: var(--tint-slate);
+      row-gap: 0.35rem;
+    }
+
+    .step-card--1 { border-block-start: 4px solid var(--accent-sky); }
+    .step-card--2 { border-block-start: 4px solid var(--accent-amber); }
+    .step-card--3 { border-block-start: 4px solid var(--accent-teal); }
+
+    .step-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 0.3rem;
+    }
+
+    .step-num {
+      font-size: 0.85rem;
+      font-weight: 900;
+      color: var(--ink-main);
+    }
+
+    .step-time {
+      font-size: 0.7rem;
+      font-weight: 700;
+      color: var(--ink-muted);
+      background: #e2e8f0;
+      padding: 0.08rem 0.4rem;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .step-url {
+      font-size: 0.72rem;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      color: var(--accent-sky);
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 5px;
+      padding: 0.2rem 0.4rem;
+      word-break: break-all;
+    }
+
+    .step-list {
+      padding-inline-start: 1.05rem;
+      font-size: 0.78rem;
+      color: var(--ink-main);
+      display: grid;
+      gap: 0.28rem;
+      align-content: start;
+    }
+
+    .step-list li strong {
+      color: var(--accent-navy);
+    }
+
+    /* Cognitive 3-Level Mapping Table */
+    .matrix-table {
+      inline-size: 100%;
+      border-collapse: collapse;
+      font-size: 0.77rem;
+      border: 1px solid var(--border-soft);
+    }
+
+    .matrix-table th,
+    .matrix-table td {
+      border: 1px solid var(--border-soft);
+      padding: 0.38rem 0.55rem;
+      text-align: start;
+      vertical-align: top;
+    }
+
+    .matrix-table thead th {
+      background: var(--accent-navy);
+      color: #ffffff;
+      font-weight: 700;
+    }
+
+    .tag-cog {
+      display: inline-block;
+      font-weight: 800;
+      padding: 0.08rem 0.38rem;
+      border-radius: 4px;
+      font-size: 0.73rem;
+      white-space: nowrap;
+    }
+
+    .tag-cu { background: #e0f2fe; color: #0369a1; }
+    .tag-pk { background: #fef3c7; color: #b45309; }
+    .tag-ps { background: #ede9fe; color: #5b21b6; }
+
+    /* AI Prompt Cheat Sheet */
+    .prompts-grid {
+      display: grid;
+      gap: 0.45rem;
+    }
+
+    .prompt-card {
+      border: 1px solid #cbd5e1;
+      border-inline-start: 4px solid var(--accent-indigo);
+      border-radius: 7px;
+      padding: 0.45rem 0.65rem;
+      background: #ffffff;
+    }
+
+    .prompt-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      margin-block-end: 0.25rem;
+    }
+
+    .prompt-label {
+      font-size: 0.78rem;
+      font-weight: 800;
+      color: var(--accent-indigo);
+    }
+
+    .prompt-text {
+      font-size: 0.76rem;
+      color: var(--ink-main);
+      background: var(--tint-slate);
+      padding: 0.35rem 0.5rem;
+      border-radius: 5px;
+      border: 1px solid #e2e8f0;
+      line-height: 1.45;
+    }
+
+    /* Footer Checklist */
+    .footer-note {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.5rem;
+      padding-block-start: 0.45rem;
+      border-block-start: 1px dashed var(--border-soft);
+      font-size: 0.74rem;
+      color: var(--ink-muted);
+    }
+
+    @media (max-width: 760px) {
+      body { padding: 0.6rem; }
+      .a4-sheet { padding: 1rem; }
+      .sheet-header { grid-template-columns: 1fr; }
+      .steps-grid { grid-template-columns: 1fr; grid-template-rows: auto; }
+      .step-card { grid-row: auto; grid-template-rows: auto; }
+    }
+
+    @media print {
+      @page {
+        size: A4 portrait;
+        margin: 9mm;
+      }
+      body {
+        padding: 0;
+        background: #ffffff;
+        font-size: 12.5px;
+      }
+      .toolbar, .btn-copy {
+        display: none !important;
+      }
+      .a4-sheet {
+        max-inline-size: none;
+        padding: 0;
+        box-shadow: none;
+        border-radius: 0;
+        gap: 0.55rem;
+      }
+      .step-card, .prompt-card, .matrix-table tr {
+        break-inside: avoid;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Screen Toolbar -->
+  <div class="toolbar">
+    <div class="toolbar-info">
+      💡 <strong>入校現場發放用：</strong>可直接按右側「列印 / 另存 A4 PDF」，或傳給老師在螢幕上點擊「一鍵複製 AI 提示詞」。
+    </div>
+    <div class="toolbar-actions">
+      <button type="button" class="btn btn-print" onclick="window.print()">🖨️ 列印 / 另存 A4 PDF</button>
+    </div>
+  </div>
+
+  <!-- A4 Printable Sheet -->
+  <main class="a4-sheet">
+    <!-- Header -->
+    <header class="sheet-header">
+      <div>
+        <div class="badge-row">
+          <span class="badge">臺南市國小數學輔導團 × 安佃國小入校共備</span>
+          <span class="badge badge-teal">班級真跡診斷 × AI 教學微行動</span>
+        </div>
+        <h1 class="sheet-title">教師實作 3 步驟導引卡｜命題三層次 ➔ 教學三層次</h1>
+        <p class="sheet-subtitle">核心精神：不檢討分數，只花 20 分鐘幫本班找出「最有教學 CP 值的 1～2 題」與「明天課堂 5 分鐘澄清點子」。</p>
+      </div>
+      <div class="padlet-box">
+        <div class="padlet-box-label">📌 本場 Padlet 共備牆</div>
+        <div class="padlet-box-url" id="padletUrlText"><a href="https://padlet.com/ansestn/ai-s0268sibrbyx37ibaazc" target="_blank" rel="noopener" style="color: inherit; text-decoration: underline;">padlet.com/ansestn/ai-s0268sibrbyx37ibaazc</a></div>
+      </div>
+    </header>
+
+    <!-- 3 Steps -->
+    <section aria-labelledby="sec-steps">
+      <h2 id="sec-steps" class="sec-title">🧭 現場實作三步驟（跟著做就對了）</h2>
+      <div class="steps-grid">
+        <!-- Step 1 -->
+        <article class="step-card step-card--1">
+          <div class="step-head">
+            <span class="step-num">Step 1 · 班級診斷選題</span>
+            <span class="step-time">約 20 分</span>
+          </div>
+          <div class="step-url">ejanewu-gif.github.io/mathclass/class</div>
+          <ul class="step-list">
+            <li>開啟右上角<strong>「👁️ 遮罩學生姓名」</strong>（資料全在本機，安心不外洩）。</li>
+            <li>匯入<strong>本班個人成績 Excel</strong>（低年級或無檔案者，可直接切換<strong>「Step 3 單元防雷共備圈」</strong>選下週單元）。</li>
+            <li>先看 <strong>Step 2 認知三層次</strong>（CU / PK / PS）落差，再到 25 題矩陣挑出 <strong>1～2 題</strong>本班明顯低於全市的題目。</li>
+            <li>點開題卡查看<strong>「本班答錯人數／名單」</strong>與<strong>「全市選項誘答率」</strong>，思考：這群答錯的孩子可能掉進哪個迷思？</li>
+          </ul>
+        </article>
+
+        <!-- Step 2 -->
+        <article class="step-card step-card--2">
+          <div class="step-head">
+            <span class="step-num">Step 2 · 進度對照＋AI 共備</span>
+            <span class="step-time">約 20 分</span>
+          </div>
+          <div class="step-url">ejanewu-gif.github.io/mathclass/</div>
+          <ul class="step-list">
+            <li>選取<strong>目前任教年級、版本與近期單元</strong>，看本單元<strong>「課前 3～5 分鐘微暖身策略」</strong>與歷屆考古題。</li>
+            <li>依需求使用平臺內建的兩顆一鍵複製按鈕：
+              <br>🌱<strong>「課前先備打底題」Prompt</strong>（開教前用）
+              <br>🤖<strong>「課堂對話處方」Prompt</strong>（已自動帶入該題全市通過率與高低分組誘答率！）</li>
+            <li>貼到 ChatGPT / Gemini 時，可接上下方「現場微調小抄」讓劇本更貼近本班。</li>
+          </ul>
+        </article>
+
+        <!-- Step 3 -->
+        <article class="step-card step-card--3">
+          <div class="step-head">
+            <span class="step-num">Step 3 · 張貼 Padlet 三行小卡</span>
+            <span class="step-time">約 5 分</span>
+          </div>
+          <div class="step-url">請找到自己任教「年級」欄位張貼</div>
+          <ul class="step-list">
+            <li><strong>①【鎖定題目＆層次】</strong><br>例：115 五數第 10 題（CU），本班 33.3%（全市 48.0%），共 12 人答錯。</li>
+            <li><strong>②【對應進度＆卡關點】</strong><br>例：沒看「10倍×10倍=100倍」倍數關係與估算（30×50≈1500），誤把 4.95 直接乘 100。</li>
+            <li><strong>③【下週課前 5 分鐘微行動】</strong><br>貼出用平臺 Prompt（打底題或對話處方）生出的課前點子或截圖。</li>
+          </ul>
+        </article>
+      </div>
+    </section>
+
+    <!-- 3 Cognitive Levels Mapping -->
+    <section aria-labelledby="sec-cog">
+      <h2 id="sec-cog" class="sec-title">🎯 看懂「命題三層次 ➔ 教學三層次」對照表（對症下藥不盲練）</h2>
+      <table class="matrix-table">
+        <thead>
+          <tr>
+            <th style="inline-size: 19%;">評量認知層次</th>
+            <th style="inline-size: 31%;">白話診斷（學生卡在哪裡？）</th>
+            <th style="inline-size: 50%;">課堂教學鎖定策略（多算 10 題不如做這件事）</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><span class="tag-cog tag-cu">💡 概念理解 (CU)</span></td>
+            <td>只背口訣或公式，圖形旋轉、換個生活情境就不會。</td>
+            <td><strong>多表徵＋說理：</strong>少算幾題重複計算，改用畫圖、教具操作，或用「兩位同學想法對錯辯論」讓學生說出「為什麼」。</td>
+          </tr>
+          <tr>
+            <td><span class="tag-cog tag-pk">⚙️ 程序執行 (PK)</span></td>
+            <td>觀念其實懂，但直式對位錯、漏步驟、單位換算斷鏈。</td>
+            <td><strong>步驟顯性化＋合理性檢驗：</strong>拆解容易漏掉的中間步驟，養成算前先「估算範圍」或算後「檢查單位」的習慣。</td>
+          </tr>
+          <tr>
+            <td><span class="tag-cog tag-ps">🧩 解題思考 (PS)</span></td>
+            <td>看到長文字就跳過、找不到條件關聯、兩步驟以上就迷路。</td>
+            <td><strong>讀題轉譯＋解題路徑圖：</strong>帶學生圈關鍵條件、轉畫線段圖或關係表，先反問「要算出最後答案，還缺哪一個條件？」</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- AI Prompts Cheat Sheet -->
+    <section aria-labelledby="sec-ai">
+      <h2 id="sec-ai" class="sec-title">🤖 AI 共備「現場微調加值」小抄（接在平臺複製的 Prompt 後面即可，免重寫）</h2>
+      <div class="prompts-grid">
+        <div class="prompt-card">
+          <div class="prompt-head">
+            <span class="prompt-label">小抄 A｜接在 🤖「課堂對話處方 Prompt」後面（已含全市通過率與誘答分析，補上本班人數）</span>
+            <button type="button" class="btn btn-copy" onclick="copyPrompt(this, 'promptA')">📋 複製</button>
+          </div>
+          <p class="prompt-text" id="promptA">補充本班與進度現況：剛才在班級診斷平臺看這題，我們班共有 ___ 人答錯（全班 ___ 人），且我下週正在教《＿＿＿＿》單元。請針對上述最容易掉入的誘答陷阱，幫我把「課前 3～5 分鐘師生對話劇本」濃縮成可直接投影的 2 段簡短對話，並附 1 個全班舉牌快問快答（先不公布公式）。</p>
+        </div>
+
+        <div class="prompt-card">
+          <div class="prompt-head">
+            <span class="prompt-label">小抄 B｜接在 🌱「課前先備打底題 Prompt」後面（幫待扶助學生加一層提示鷹架）</span>
+            <button type="button" class="btn btn-copy" onclick="copyPrompt(this, 'promptB')">📋 複製</button>
+          </div>
+          <p class="prompt-text" id="promptB">補充本班需求：我們班有 ___ 位待扶助學生，對上述先備舊概念比較生疏。請在維持同樣出題邊界的前提下，為這 4 題暖身題各補充 1 句「給待扶助學生的畫圖或口語提示」，讓他們課前 3 分鐘暖身時也能參與作答。</p>
+        </div>
+
+        <div class="prompt-card">
+          <div class="prompt-head">
+            <span class="prompt-label">小抄 C｜低年級／無成績檔老師專用（直接貼給 AI 設計先備打底活動）</span>
+            <button type="button" class="btn btn-copy" onclick="copyPrompt(this, 'promptC')">📋 複製</button>
+          </div>
+          <p class="prompt-text" id="promptC">我是國小__年級老師，目前正在教《＿＿＿＿》單元。為了避免孩子日後出現「只看關鍵字加減」或「只背口訣不懂意義」的迷思，請幫我設計一個 3 分鐘「具體操作或畫圖說理」的課前小活動，讓全班用自己的話說出算式的意思。</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Footer -->
+    <footer class="footer-note">
+      <span>🎁 <strong>會後即戰力：</strong>在 <code>mathclass/class</code> 可直接印出「待扶助生個人 A4 錯題卷」與「Step 3 下週單元防雷練習卷（含 Word 檔）」。</span>
+      <span>臺南市國小數學輔導團 敬製</span>
+    </footer>
+  </main>
+
+  <script>
+    function copyPrompt(btn, targetId) {
+      const el = document.getElementById(targetId);
+      if (!el) return;
+      const text = el.textContent.trim();
+      navigator.clipboard.writeText(text).then(() => {
+        const original = btn.textContent;
+        btn.textContent = "✅ 已複製";
+        setTimeout(() => { btn.textContent = original; }, 1600);
+      }).catch(() => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+      });
+    }
+  </script>
+</body>
+</html>
