@@ -169,6 +169,20 @@
   <!-- ================= MAIN CONTAINER ================= -->
   <main class="flex-1 max-w-7xl w-full mx-auto p-3 sm:p-4 space-y-5">
 
+    <!-- 純前端本機運算資安聲明列 -->
+    <div id="privacyNoticeBanner" class="rounded-xl bg-emerald-950/60 border border-emerald-500/35 px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs shadow-lg">
+      <div class="flex items-start sm:items-center gap-2 text-emerald-100 leading-relaxed">
+        <span class="text-base shrink-0">🔒</span>
+        <span>
+          <strong class="text-emerald-300">純前端本機運算・學生個資零上傳：</strong>
+          老師匯入的學生姓名、座號與成績檔僅在<strong class="text-white">您自己的瀏覽器記憶體</strong>中即時解析與繪製圖表，<strong class="text-emerald-200">絕不上傳、也不會儲存至任何雲端伺服器</strong>（對外連線僅用於載入公開試題圖片與網頁套件；點擊右上角「下載離線平臺檔」後更可完全斷網於本機使用）。
+        </span>
+      </div>
+      <span class="shrink-0 self-end sm:self-center text-[10px] font-mono px-2.5 py-0.5 rounded-full bg-emerald-900/80 border border-emerald-400/40 text-emerald-200">
+        Local-Only · Zero Upload
+      </span>
+    </div>
+
     <!-- ================= TAB 1: 班級學力全景與體質快篩 ================= -->
     <section id="tabContent1" class="space-y-5">
       
@@ -200,6 +214,8 @@
           </div>
           <div id="statSpecialCount" class="text-[11px] text-slate-400 mt-1">
             特殊生 0 人 · 缺考 0 人
+          </div>
+          <div id="statSmallSampleBadge" class="hidden text-[10px] text-amber-300/90 mt-1 font-medium">
           </div>
         </div>
 
@@ -237,6 +253,12 @@
 
       </div>
 
+      <!-- 小班／少樣本統計判讀提醒 (N < 20 時自動顯示) -->
+      <div id="smallSampleAlert" class="hidden rounded-xl bg-amber-950/35 border border-amber-400/35 px-4 py-2.5 flex items-start sm:items-center gap-2.5 text-xs text-amber-100/95">
+        <span class="text-base shrink-0">📊</span>
+        <span id="smallSampleAlertText" class="leading-relaxed"></span>
+      </div>
+
       <!-- PR Tier Distribution & Dimensions Breakdown -->
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
         
@@ -257,10 +279,10 @@
         <!-- Content Dimensions -->
         <div class="wood-board p-5 chalk-dashed">
           <h3 class="text-base font-black text-amber-200 chalk-title flex items-center gap-2">
-            <span>🧭</span> 內容向度答對率優劣排行榜
+            <span>🧭</span> 內容向度表現與概念澄清參考
           </h3>
           <p class="text-xs text-slate-400 mt-1">
-            <span id="lblDimRankDesc">一目了然看懂全班最強向度與最脆弱向度：</span>
+            <span id="lblDimRankDesc">對照全市常模，掌握各向度表現與優先共備焦點：</span>
           </p>
 
           <div id="dimRankBars" class="space-y-2.5 mt-4">
@@ -389,22 +411,22 @@
         <div class="wood-board p-5 chalk-dashed">
           <div class="flex items-center justify-between pb-2 border-b border-white/10">
             <h3 class="text-base font-black text-emerald-300 chalk-title flex items-center gap-1.5">
-              <span>🌟</span> <span id="lblTopAdvTitle">全班三大優勢題型 (領先市平均)</span>
+              <span>🌟</span> <span id="lblTopAdvTitle">全班三大穩固題型 (高於全市常模)</span>
             </h3>
-            <span class="text-xs text-emerald-400 font-bold">鞏固信心</span>
+            <span class="text-xs text-emerald-400 font-bold">穩固優勢</span>
           </div>
           <div id="classAdvList" class="space-y-3 mt-4">
             <!-- Dynamically populated -->
           </div>
         </div>
 
-        <!-- Weaknesses -->
+        <!-- Focus Areas -->
         <div class="wood-board p-5 chalk-dashed">
           <div class="flex items-center justify-between pb-2 border-b border-white/10">
-            <h3 class="text-base font-black text-rose-300 chalk-title flex items-center gap-1.5">
-              <span>⚠️</span> <span id="lblTopWeakTitle">全班三大重挫題型 (致命防雷對象)</span>
+            <h3 class="text-base font-black text-amber-300 chalk-title flex items-center gap-1.5">
+              <span>🔍</span> <span id="lblTopWeakTitle">全班三大概念澄清區 (優先共備焦點)</span>
             </h3>
-            <span class="text-xs text-rose-400 font-bold">課堂防雷</span>
+            <span class="text-xs text-amber-400 font-bold">概念澄清</span>
           </div>
           <div id="classWeakList" class="space-y-3 mt-4">
             <!-- Dynamically populated -->
@@ -519,7 +541,7 @@
         <div class="flex flex-col md:flex-row items-start md:items-center justify-between gap-3 pb-3 border-b border-white/10">
           <div>
             <h3 class="text-base font-black text-amber-200 chalk-title flex items-center gap-1.5">
-              <span>🌱</span> 班級學生個別化落點與關懷清單
+              <span>🌱</span> <span id="lblStudentTableTitle">班級學生個別化落點與關懷清單</span>
             </h3>
             <p class="text-xs text-slate-400 mt-0.5">
               已自動排除特殊生統計；支援梯隊快速過濾與一鍵隱私遮罩。
@@ -28310,9 +28332,9 @@ function loadDemoClass50A() {
       const elAvg = document.getElementById('lblClassAvgTitle');
       if (elAvg) elAvg.innerText = scopeAvg;
 
-      // 2. 內容向度排行說明
+      // 2. 內容向度診斷說明
       const elDimDesc = document.getElementById('lblDimRankDesc');
-      if (elDimDesc) elDimDesc.innerText = `一目了然看懂${scopeAll}最強向度與最脆弱向度：`;
+      if (elDimDesc) elDimDesc.innerText = `對照全市常模，掌握${scopeAll}各向度表現與優先共備焦點：`;
 
       // 3. 認知診斷區塊標題
       const elCogTitle = document.getElementById('lblCogDiagnosisTitle');
@@ -28327,11 +28349,11 @@ function loadDemoClass50A() {
         el.innerText = scopeThis;
       });
 
-      // 5. 三大優勢題與三大重挫題標題
+      // 5. 三大穩固題與三大概念澄清題標題
       const elTopAdv = document.getElementById('lblTopAdvTitle');
-      if (elTopAdv) elTopAdv.innerText = `${scopeAll}三大優勢題型 (領先市平均)`;
+      if (elTopAdv) elTopAdv.innerText = `${scopeAll}三大穩固題型 (高於全市常模)`;
       const elTopWeak = document.getElementById('lblTopWeakTitle');
-      if (elTopWeak) elTopWeak.innerText = `${scopeAll}三大重挫題型 (致命防雷對象)`;
+      if (elTopWeak) elTopWeak.innerText = `${scopeAll}三大概念澄清區 (優先共備焦點)`;
 
       // 6. 矩陣標題與副標
       const elMatrixTitle = document.getElementById('lblMatrixTitle');
@@ -28348,8 +28370,8 @@ function loadDemoClass50A() {
       const badge = document.getElementById('matrixModeBadge');
       const subDesc = document.getElementById('matrixModeSubDesc');
       if (isSummary) {
-        if (elTopAdv) elTopAdv.innerText = '全市最易掌握 Top 3 題型 (總表無單班明細)';
-        if (elTopWeak) elTopWeak.innerText = '全市大魔王 Top 3 題型 (總表無單班明細)';
+        if (elTopAdv) elTopAdv.innerText = '全市高通過率 Top 3 題型 (總表無單班明細)';
+        if (elTopWeak) elTopWeak.innerText = '全市優先共備 Top 3 題型 (總表無單班明細)';
         if (elMatrixTitle) elMatrixTitle.innerText = `${currentGrade}年級試卷 25 題【全市通過率】一覽`;
         if (badge) {
           badge.className = 'text-[10px] px-2 py-0.5 rounded font-mono bg-amber-950 text-amber-300 border border-amber-400/40';
@@ -28406,6 +28428,25 @@ function loadDemoClass50A() {
       document.getElementById('statClassAvg').innerText = avgScore.toFixed(1) + '%';
       document.getElementById('statStudentCount').innerText = `${d.students.length} / ${validStudents.length} 人`;
       document.getElementById('statSpecialCount').innerText = `特殊生 ${specialStudents.length} 人 · 缺考 ${absentStudents.length} 人`;
+
+      // 小班／少樣本統計波動提醒 (有效應試人數 < 20 時自動顯示)
+      const smallBadgeEl = document.getElementById('statSmallSampleBadge');
+      const smallAlertEl = document.getElementById('smallSampleAlert');
+      const smallAlertTextEl = document.getElementById('smallSampleAlertText');
+      if (validStudents.length > 0 && validStudents.length < 20) {
+        const oneStuPct = (100 / validStudents.length).toFixed(1);
+        if (smallBadgeEl) {
+          smallBadgeEl.innerText = `📌 小班樣本：1 人約影響 ${oneStuPct}%`;
+          smallBadgeEl.classList.remove('hidden');
+        }
+        if (smallAlertEl && smallAlertTextEl) {
+          smallAlertTextEl.innerHTML = `<strong class="text-amber-300">小班樣本判讀提醒：</strong>本次有效應試為 <strong class="font-mono text-white">${validStudents.length}</strong> 人，單一學生作答差異即影響通過率約 <strong class="font-mono text-amber-200">${oneStuPct}%</strong>。建議將「高於／低於常模」作為概念澄清線索，搭配實際答錯人數與個別錯題共同解讀。`;
+          smallAlertEl.classList.remove('hidden');
+        }
+      } else {
+        if (smallBadgeEl) smallBadgeEl.classList.add('hidden');
+        if (smallAlertEl) smallAlertEl.classList.add('hidden');
+      }
 
       // 卡片 1: 全校平均與全市平均雙重對比 (優先取自 Excel 原始數據，總表模式則由內建真實大數據動態核算)
       let schoolAvg = null;
@@ -28707,9 +28748,36 @@ function loadDemoClass50A() {
       list.forEach((item, idx) => {
         const isTop = idx === 0;
         const isBottom = idx === list.length - 1;
-        const barColor = isBottom ? 'bg-rose-400' : (isTop ? 'bg-emerald-400' : 'bg-amber-400');
-        const badge = isTop ? '🏆 最強' : (isBottom ? '⚠️ 致命受挫' : '');
         const diff = item.cityAvg !== null ? (item.avg - item.cityAvg) : null;
+        const isBelowNorm = diff !== null && diff <= -0.1;
+        const isSignificantGap = diff !== null && diff <= -5.0;
+        const barColor = (isBottom && isBelowNorm) || isSignificantGap
+          ? 'bg-amber-400'
+          : (isTop && (diff === null || diff >= 0) ? 'bg-emerald-400' : 'bg-sky-400');
+
+        let badge = '';
+        let badgeCls = '';
+        if (isTop && (diff === null || diff >= 0)) {
+          badge = '✨ 相對優勢向度';
+          badgeCls = 'bg-emerald-950 text-emerald-300 border border-emerald-500/40';
+        } else if (isBottom && isBelowNorm) {
+          badge = '🔍 優先共備焦點';
+          badgeCls = 'bg-amber-950 text-amber-300 border border-amber-500/40';
+        } else if (isSignificantGap) {
+          badge = '📌 概念澄清區';
+          badgeCls = 'bg-amber-950 text-amber-200 border border-amber-500/30';
+        }
+
+        let diffHtml = '';
+        if (diff !== null) {
+          if (Math.abs(diff) < 0.1) {
+            diffHtml = `<div class="text-[10px] font-mono mt-0.5 text-slate-300 font-bold">與常模持平</div>`;
+          } else if (diff > 0) {
+            diffHtml = `<div class="text-[10px] font-mono mt-0.5 text-emerald-400 font-bold">+${diff.toFixed(1)}% 高於常模</div>`;
+          } else {
+            diffHtml = `<div class="text-[10px] font-mono mt-0.5 text-amber-300 font-bold">${diff.toFixed(1)}% 低於常模</div>`;
+          }
+        }
 
         const div = document.createElement('div');
         div.className = 'p-2.5 rounded-lg bg-black/30 border border-white/5 space-y-1.5';
@@ -28718,7 +28786,7 @@ function loadDemoClass50A() {
             <span class="font-bold text-slate-200 flex items-center gap-1.5 flex-wrap">
               <span>${item.name}</span>
               <span class="text-[11px] text-amber-300/80 font-normal font-mono">(${yearStr}年共考 ${item.qCount} 題)</span>
-              ${badge ? `<span class="text-[10px] px-1.5 py-0.2 rounded font-bold ${isBottom ? 'bg-rose-950 text-rose-300 border border-rose-500/40' : 'bg-emerald-950 text-emerald-300 border border-emerald-500/40'}">${badge}</span>` : ''}
+              ${badge ? `<span class="text-[10px] px-1.5 py-0.2 rounded font-bold ${badgeCls}">${badge}</span>` : ''}
             </span>
             <div class="text-right shrink-0">
               <div class="font-mono text-xs font-bold text-slate-100 flex items-center justify-end gap-1.5">
@@ -28726,11 +28794,7 @@ function loadDemoClass50A() {
                 <span class="text-slate-500">|</span>
                 <span>全市 <strong class="text-slate-300">${item.cityAvg !== null ? item.cityAvg.toFixed(1) + '%' : '-'}</strong></span>
               </div>
-              ${diff !== null ? `
-                <div class="text-[10px] font-mono mt-0.5 ${diff >= 0 ? 'text-emerald-400' : 'text-rose-400'} font-bold">
-                  ${diff >= 0 ? '+' : ''}${diff.toFixed(1)}% ${diff >= 0 ? '領先' : '落後'}
-                </div>
-              ` : ''}
+              ${diffHtml}
             </div>
           </div>
           <div class="w-full bg-black/40 h-1.5 rounded-full overflow-hidden">
@@ -28823,9 +28887,9 @@ function loadDemoClass50A() {
 
       let narrative = '';
       if (pk < cu && pk < ps) {
-        narrative = `${currentClassData.isMultiClass ? '全年級' : '本班'}最為關鍵的盲點在於<strong>「程序執行 (PK ${pk.toFixed(1)}%)」顯著落後於「概念理解 (${cu.toFixed(1)}%)」與「解題思考 (${ps.toFixed(1)}%)」</strong>！這代表孩子們讀得懂題目、也能理解核心概念，但在分數運算、通分約分或多步驟計算時，容易發生疏漏或計算卡關。建議課堂上加強<strong>步驟自我檢核口訣與同儕互相驗算機制</strong>。`;
+        narrative = `${currentClassData.isMultiClass ? '全年級' : '本班'}較需優先共備的向度在於<strong>「程序執行 (PK ${pk.toFixed(1)}%)」明顯低於「概念理解 (${cu.toFixed(1)}%)」與「解題思考 (${ps.toFixed(1)}%)」</strong>！這代表孩子們讀得懂題目、也能理解核心概念，但在分數運算、通分約分或多步驟計算時，容易發生疏漏或計算卡關。建議課堂上加強<strong>步驟自我檢核口訣與同儕互相驗算機制</strong>。`;
       } else if (ps < cu && ps < pk) {
-        narrative = `${currentClassData.isMultiClass ? '全年級' : '本班'}<strong>「解題思考 (PS ${ps.toFixed(1)}%)」</strong>為主要受挫層次。學生基礎概念與基本計算無虞，但一旦遭遇長題幹、多條件交織或圖表轉譯題型容易放棄。建議教學時增加<strong>「用自己的話重述題意」與「圈出關鍵限制條件」的引導對話</strong>。`;
+        narrative = `${currentClassData.isMultiClass ? '全年級' : '本班'}<strong>「解題思考 (PS ${ps.toFixed(1)}%)」</strong>為現階段主要概念澄清焦點。學生基礎概念與基本計算無虞，但一旦遭遇長題幹、多條件交織或圖表轉譯題型容易猶豫或漏讀條件。建議教學時增加<strong>「用自己的話重述題意」與「圈出關鍵限制條件」的引導對話</strong>。`;
       } else {
         narrative = `${currentClassData.isMultiClass ? '全年級' : '本班'}三大認知維度發展均勻，概念理解達 ${cu.toFixed(1)}%。後續教學建議聚焦於量感題型之情境應用，並給予中等與精熟群更多進階探究題型挑戰。`;
       }
@@ -28882,21 +28946,21 @@ function loadDemoClass50A() {
 
         topHard.forEach(item => {
           const div = document.createElement('div');
-          div.className = 'p-3 rounded-xl bg-rose-950/40 border border-rose-500/30 text-xs cursor-pointer hover:bg-rose-900/40 transition';
+          div.className = 'p-3 rounded-xl bg-amber-950/35 border border-amber-500/30 text-xs cursor-pointer hover:bg-amber-900/35 transition';
           div.onclick = () => showQuestionDetail(currentGrade, item.q, null, item.cRate);
           const summary = (QUESTION_SUMMARY_115[currentGrade] && QUESTION_SUMMARY_115[currentGrade][String(item.q)]) || '核心迷思陷阱';
           div.innerHTML = `
             <div class="flex items-start justify-between gap-2">
               <div>
-                <div class="font-bold text-rose-300 flex items-center gap-1.5 flex-wrap">
-                  <span>⚠️ 第 ${item.q} 題</span>
+                <div class="font-bold text-amber-300 flex items-center gap-1.5 flex-wrap">
+                  <span>🔍 第 ${item.q} 題</span>
                   <span class="text-[10px] px-1.5 py-0.2 rounded font-mono bg-slate-800 text-slate-300 border border-white/10">總表模式</span>
                 </div>
                 <div class="text-slate-300 text-[11px] mt-1 truncate">🎯 ${summary}</div>
               </div>
               <div class="text-right shrink-0">
-                <div class="text-xs font-mono font-bold text-rose-300">全市 ${item.cRate.toFixed(1)}%</div>
-                <div class="text-[10px] text-slate-400 mt-0.5">全市魔王題</div>
+                <div class="text-xs font-mono font-bold text-amber-300">全市 ${item.cRate.toFixed(1)}%</div>
+                <div class="text-[10px] text-slate-400 mt-0.5">全市概念澄清熱點</div>
               </div>
             </div>
           `;
@@ -28934,13 +28998,16 @@ function loadDemoClass50A() {
         div.onclick = () => showQuestionDetail(currentGrade, item.q, item.sRate, item.cRate);
 
         const summary = (QUESTION_SUMMARY_115[currentGrade] && QUESTION_SUMMARY_115[currentGrade][String(item.q)]) || '核心概念診斷';
+        const diffTag = Math.abs(item.diff) < 0.1
+          ? '與常模持平'
+          : (item.diff >= 0 ? `+${item.diff.toFixed(1)}% 高於常模` : `${item.diff.toFixed(1)}% 低於常模`);
         div.innerHTML = `
           <div class="flex items-start justify-between gap-2">
             <div>
               <div class="font-bold text-emerald-300 flex items-center gap-1.5 flex-wrap">
                 <span>🌟 第 ${item.q} 題</span>
                 <span class="text-[10px] px-1.5 py-0.2 rounded font-mono font-bold bg-emerald-900/90 text-emerald-200 border border-emerald-400/30">
-                  +${item.diff.toFixed(1)}% 超越市平均
+                  ${diffTag}
                 </span>
               </div>
               <div class="text-slate-300 text-[11px] mt-1 truncate">🎯 ${summary}</div>
@@ -28960,24 +29027,27 @@ function loadDemoClass50A() {
 
       topWeak.forEach(item => {
         const div = document.createElement('div');
-        div.className = 'p-3 rounded-xl bg-rose-950/40 border border-rose-500/30 text-xs cursor-pointer hover:bg-rose-900/40 transition';
+        div.className = 'p-3 rounded-xl bg-amber-950/35 border border-amber-500/30 text-xs cursor-pointer hover:bg-amber-900/35 transition';
         div.onclick = () => showQuestionDetail(currentGrade, item.q, item.sRate, item.cRate);
 
         const summary = (QUESTION_SUMMARY_115[currentGrade] && QUESTION_SUMMARY_115[currentGrade][String(item.q)]) || '核心迷思陷阱';
+        const diffTag = Math.abs(item.diff) < 0.1
+          ? '與常模持平'
+          : (item.diff >= 0 ? `+${item.diff.toFixed(1)}% 高於常模` : `${item.diff.toFixed(1)}% 低於常模`);
         div.innerHTML = `
           <div class="flex items-start justify-between gap-2">
             <div>
-              <div class="font-bold text-rose-300 flex items-center gap-1.5 flex-wrap">
-                <span>⚠️ 第 ${item.q} 題</span>
-                <span class="text-[10px] px-1.5 py-0.2 rounded font-mono font-bold bg-rose-900/90 text-rose-200 border border-rose-400/30">
-                  ${item.diff.toFixed(1)}% 低於市平均
+              <div class="font-bold text-amber-300 flex items-center gap-1.5 flex-wrap">
+                <span>🔍 第 ${item.q} 題</span>
+                <span class="text-[10px] px-1.5 py-0.2 rounded font-mono font-bold bg-amber-900/80 text-amber-200 border border-amber-400/30">
+                  ${diffTag}
                 </span>
               </div>
               <div class="text-slate-300 text-[11px] mt-1 truncate">🎯 ${summary}</div>
             </div>
             <div class="text-right shrink-0">
               <div class="text-xs font-mono font-bold text-slate-100">
-                ${currentClassData.isMultiClass ? '全年級' : '本班'} <span class="text-rose-300">${item.sRate.toFixed(1)}%</span>
+                ${currentClassData.isMultiClass ? '全年級' : '本班'} <span class="text-amber-300">${item.sRate.toFixed(1)}%</span>
               </div>
               <div class="text-[11px] font-mono text-slate-400 mt-0.5">
                 全市 <span class="text-slate-200 font-bold">${item.cRate.toFixed(1)}%</span>
@@ -30101,7 +30171,7 @@ const printBtnEl = document.getElementById('printPersonalWrongBtn');
                   <div class="q-title-left">
                     <span class="q-num-circle">${globalIdx}</span>
                     <span class="q-title-text">原題號：第 ${qNum} 題</span>
-                    <span class="q-year-tag">（本次受挫題）</span>
+                    <span class="q-year-tag">（待概念澄清題）</span>
                   </div>
                   <div class="q-ans-box">【訂正作答】：( &nbsp;&nbsp;&nbsp;&nbsp; )</div>
                 </div>
